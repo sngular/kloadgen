@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -25,6 +26,7 @@ import com.github.os72.protobuf.dynamic.MessageDefinition;
 import com.github.os72.protobuf.dynamic.MessageDefinition.Builder;
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.Descriptors.DescriptorValidationException;
+import com.sngular.kloadgen.exception.KLoadGenException;
 import com.sngular.kloadgen.model.FieldValueMapping;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.AbstractParsedSchemaAdapter;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseSchemaMetadata;
@@ -155,6 +157,28 @@ public class SchemaProcessorUtils {
   @SuppressWarnings("checkstyle:SingleSpaceSeparator")
   public static Descriptors.Descriptor buildProtoDescriptor(final ProtoFileElement schema, final BaseSchemaMetadata<? extends SchemaMetadataAdapter> metadata)
       throws Descriptors.DescriptorValidationException, IOException {
+    if (schema == null || schema.getTypes().isEmpty() || !(schema.getTypes().get(0) instanceof MessageElement)) {
+      throw new KLoadGenException("Invalid protobuf schema: at least one message definition is required");
+    }
+
+    try {
+      final List<SchemaReference> references;
+      final Object rawReferences = metadata == null || metadata.getSchemaMetadataAdapter() == null
+          ? null : metadata.getSchemaMetadataAdapter().getReferences();
+      if (rawReferences instanceof List<?> rawList && !rawList.isEmpty() && rawList.get(0) instanceof SchemaReference) {
+        references = rawList.stream().map(SchemaReference.class::cast).toList();
+      } else {
+        references = List.of();
+      }
+      final ProtobufSchema protobufSchema = new ProtobufSchema(schema, references, resolveProtoImports(schema, metadata, new java.util.HashSet<>()));
+      final Descriptors.Descriptor descriptor = protobufSchema.toDescriptor();
+      if (descriptor != null) {
+        return descriptor;
+      }
+    } catch (final RuntimeException ex) {
+      org.slf4j.LoggerFactory.getLogger(SchemaProcessorUtils.class)
+                           .debug("Falling back to dynamic protobuf descriptor builder: {}", ex.getMessage(), ex);
+    }
 
     final DynamicSchema.Builder schemaBuilder = DynamicSchema.newBuilder();
     final var imports = new ConcurrentLinkedQueue<>(schema.getImports());
@@ -173,6 +197,51 @@ public class SchemaProcessorUtils {
     schemaBuilder.addMessageDefinition(buildProtoMessageDefinition(messageElement.getName(), messageElement, globalNestedTypesByLevelAndMessage, deepLevel));
 
     return schemaBuilder.build().getMessageDescriptor(messageElement.getName());
+  }
+
+  private static Map<String, ProtoFileElement> resolveProtoImports(
+      final ProtoFileElement schema, final BaseSchemaMetadata<? extends SchemaMetadataAdapter> metadata, final Set<String> visited) {
+    final Map<String, ProtoFileElement> resolved = new java.util.HashMap<>();
+    for (final String importedClass : schema.getImports()) {
+      if (ProtobufHelper.NOT_ACCEPTED_IMPORTS.contains(importedClass) || !visited.add(importedClass)) {
+        continue;
+      }
+      final ProtoFileElement importedElement = loadImportedProtoElement(importedClass, metadata);
+      if (importedElement != null) {
+        resolved.put(importedClass, importedElement);
+        resolved.putAll(resolveProtoImports(importedElement, metadata, visited));
+      }
+    }
+    return resolved;
+  }
+
+  private static ProtoFileElement loadImportedProtoElement(
+      final String importedClass, final BaseSchemaMetadata<? extends SchemaMetadataAdapter> metadata) {
+    try (InputStream resourceStream = SchemaProcessorUtils.class.getClassLoader().getResourceAsStream(importedClass)) {
+      if (resourceStream != null) {
+        return new ProtobufSchema(new String(resourceStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).rawSchema();
+      }
+    } catch (final IOException | RuntimeException ex) {
+      org.slf4j.LoggerFactory.getLogger(SchemaProcessorUtils.class).debug("Could not load proto import from classpath: {}", importedClass, ex);
+    }
+    try {
+      final AbstractParsedSchemaAdapter adapter = JMeterHelper.getParsedSchema(
+          getSubjectName(importedClass, metadata), JMeterContextService.getContext().getProperties()).getParsedSchemaAdapter();
+      final Object rawSchema = adapter == null ? null : adapter.getRawSchema();
+      if (rawSchema instanceof ProtoFileElement element) {
+        return element;
+      }
+      if (rawSchema instanceof String schemaText && StringUtils.isNotBlank(schemaText)) {
+        return new ProtobufSchema(schemaText).rawSchema();
+      }
+      if (adapter instanceof com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioAbstractParsedSchemaMetadata apicurioMetadata
+          && apicurioMetadata.getSchema() instanceof io.apicurio.registry.utils.protobuf.schema.ProtobufSchema apicurioSchema) {
+        return apicurioSchema.getProtoFileElement();
+      }
+    } catch (final RuntimeException ex) {
+      org.slf4j.LoggerFactory.getLogger(SchemaProcessorUtils.class).debug("Could not load proto import from registry: {}", importedClass, ex);
+    }
+    return null;
   }
 
   private static void processImport(final BaseSchemaMetadata<? extends SchemaMetadataAdapter> metadata, final String importedClass, final DynamicSchema.Builder schemaBuilder)

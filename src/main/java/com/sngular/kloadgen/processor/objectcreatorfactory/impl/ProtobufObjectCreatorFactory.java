@@ -35,7 +35,7 @@ import org.apache.commons.lang3.StringUtils;
 
 public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
 
-  private static final ProtoBufGeneratorTool PROTOBUF_GENERATOR_TOOL = new ProtoBufGeneratorTool();
+  private final ProtoBufGeneratorTool protobufGeneratorTool = new ProtoBufGeneratorTool();
 
   private final Descriptors.Descriptor schema;
 
@@ -52,7 +52,14 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
       final BaseParsedSchema schemaParse = (BaseParsedSchema) schema;
       final AbstractParsedSchemaAdapter adapterParse = schemaParse.getParsedSchemaAdapter();
       final Object schemaParsed = adapterParse.getRawSchema();
-      this.schema = SchemaProcessorUtils.buildProtoDescriptor((ProtoFileElement) schemaParsed, metadata);
+      if (schemaParsed instanceof ProtoFileElement protoFileElement) {
+        this.schema = SchemaProcessorUtils.buildProtoDescriptor(protoFileElement, metadata);
+      } else if (adapterParse instanceof com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioAbstractParsedSchemaMetadata apicurioMetadata
+          && apicurioMetadata.getSchema() instanceof io.apicurio.registry.utils.protobuf.schema.ProtobufSchema apicurioProtoSchema) {
+        this.schema = SchemaProcessorUtils.buildProtoDescriptor(apicurioProtoSchema.getProtoFileElement(), metadata);
+      } else {
+        this.schema = SchemaProcessorUtils.buildProtoDescriptor((ProtoFileElement) schemaParsed, metadata);
+      }
     } else {
       throw new KLoadGenException("Unsupported schema type");
     }
@@ -117,9 +124,11 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
     if (Type.MESSAGE.equals(descriptor.getType())) {
       object = createFieldObject(descriptor.getMessageType(), pojo);
     } else if (Type.ENUM.equals(descriptor.getType())) {
-      object = PROTOBUF_GENERATOR_TOOL.generateObject(descriptor.getEnumType(), pojo.getValueType(), pojo.getValueLength(), pojo.getFieldValuesList());
+      object = protobufGeneratorTool.generateEnumObject(descriptor.getEnumType(), pojo.getCompleteFieldName(), pojo.getValueType(), 0,
+                                                         pojo.getFieldValuesList());
     } else {
-      object = PROTOBUF_GENERATOR_TOOL.generateObject(descriptor, pojo.getValueType(), pojo.getValueLength(), pojo.getFieldValuesList(), pojo.getConstraints());
+      object = protobufGeneratorTool.generateValue(descriptor, pojo.getCompleteFieldName(), pojo.getValueType(), pojo.getValueLength(),
+                                                     pojo.getFieldValuesList(), pojo.getConstraints());
     }
 
     object = assignObject(pojo.getRootFieldName(), object, descriptor);
@@ -167,7 +176,8 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
   public final boolean isOptionalFieldAccordingToSchema(final String completeFieldName, final String fieldName, final int level) {
     final String subPathName = SchemaProcessorUtils.getPathUpToFieldName(completeFieldName, level + 1);
     final FieldDescriptor fieldDescriptor = findFieldDescriptor(SchemaProcessorUtils.splitAndNormalizeFullFieldName(subPathName), this.schema, new AtomicBoolean(false));
-    return Type.MESSAGE.equals(fieldDescriptor.getType()) || fieldDescriptor.isRepeated() || fieldDescriptor.isMapField() && fieldDescriptor.isOptional();
+    return Type.MESSAGE.equals(fieldDescriptor.getType()) || fieldDescriptor.isRepeated()
+           || fieldDescriptor.isMapField() && fieldDescriptor.isOptional();
   }
 
   @Override
@@ -176,13 +186,37 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
   }
 
   private boolean isDescriptorOfMap(final Descriptor descriptor) {
-    return descriptor.getName().startsWith("typemap");
+    return descriptor.getName().startsWith("typemap") || descriptor.getOptions().getMapEntry();
   }
 
   private Object createFieldObject(final Descriptors.Descriptor descriptor, final SchemaProcessorPOJO pojo) {
+    return createFieldObject(descriptor, pojo, 0);
+  }
+
+  private Object createFieldObject(final Descriptors.Descriptor descriptor, final SchemaProcessorPOJO pojo, final int depth) {
+    if (depth > 4) {
+      return DynamicMessage.getDefaultInstance(descriptor);
+    }
     final DynamicMessage.Builder messageBuilder = DynamicMessage.newBuilder(descriptor);
     for (final var field : descriptor.getFields()) {
-      messageBuilder.setField(field, PROTOBUF_GENERATOR_TOOL.generateRawObject(getFieldType(field), pojo.getValueLength(), pojo.getFieldValuesList(), pojo.getConstraints()));
+      final Object value;
+      if (field.getType() == FieldDescriptor.Type.MESSAGE && !field.isRepeated()) {
+        value = createFieldObject(field.getMessageType(), pojo, depth + 1);
+      } else {
+        value = protobufGeneratorTool.generateValue(field, field.getName(), getFieldType(field), pojo.getValueLength(), pojo.getFieldValuesList(),
+                                                    pojo.getConstraints());
+      }
+      if (field.isRepeated()) {
+        if (value instanceof List<?> values) {
+          for (final Object item : values) {
+            messageBuilder.addRepeatedField(field, item);
+          }
+        } else {
+          messageBuilder.addRepeatedField(field, value);
+        }
+      } else {
+        messageBuilder.setField(field, value);
+      }
     }
 
     return messageBuilder.build();
@@ -221,12 +255,12 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
     final List<Object> objectReturn;
     if (Objects.nonNull(fieldDescriptor) && FieldDescriptor.Type.ENUM.equals(fieldDescriptor.getType())) {
       final var enumDescriptor = fieldDescriptor.getEnumType();
-      final Object generatedObject = PROTOBUF_GENERATOR_TOOL.generateObject(enumDescriptor, getOneDimensionValueType(pojo.getValueType()), pojo.getFieldSize(),
-                                                                            pojo.getFieldValuesList());
+      final Object generatedObject = protobufGeneratorTool.generateEnumObject(enumDescriptor, pojo.getCompleteFieldName(), pojo.getValueType(), pojo.getFieldSize(),
+                                                                             pojo.getFieldValuesList());
       objectReturn = generatedObject instanceof List<?> ? (List<Object>) generatedObject : List.of(generatedObject);
     } else {
-      objectReturn = PROTOBUF_GENERATOR_TOOL.generateArray(pojo.getFieldNameSubEntity(), pojo.getValueType(), pojo.getFieldSize(), pojo.getValueLength(),
-                                                           pojo.getFieldValuesList());
+      objectReturn = protobufGeneratorTool.generateArray(fieldDescriptor, pojo.getCompleteFieldName(), pojo.getValueType(),
+                                                           pojo.getFieldSize(), pojo.getValueLength(), pojo.getFieldValuesList());
     }
     return objectReturn;
   }
@@ -245,6 +279,9 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
         fieldDescriptor = descriptor.getFields().get(1).getMessageType().findFieldByName(objectNameFields[0]);
       } else {
         fieldDescriptor = descriptor.findFieldByName(objectNameFields[0]);
+      }
+      if (fieldDescriptor == null) {
+        throw new KLoadGenException("Field '" + objectNameFields[0] + "' not found in descriptor " + descriptor.getFullName());
       }
       found.set(fieldDescriptor.getName().equalsIgnoreCase(objectNameFields[0]) && isLastElement);
       if (!found.get()) {
@@ -265,7 +302,7 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
   }
 
   private String generateString(final Integer valueLength) {
-    return String.valueOf(PROTOBUF_GENERATOR_TOOL.generateRawObject("string", valueLength, Collections.emptyList(), Collections.emptyMap()));
+    return String.valueOf(protobufGeneratorTool.generateRawObject("string", valueLength, Collections.emptyList(), Collections.emptyMap()));
   }
 
   private Message buildSimpleMapEntry(final Descriptors.FieldDescriptor descriptor, final SchemaProcessorPOJO pojo) {
@@ -280,10 +317,11 @@ public class ProtobufObjectCreatorFactory implements ObjectCreatorFactory {
         fieldValueMappings.add(value.getName());
       }
       builder.setField(valueFieldDescriptor,
-                       PROTOBUF_GENERATOR_TOOL.generateObject(valueFieldDescriptor.getEnumType(), valueFieldDescriptor.getType().name(), 0, fieldValueMappings));
+                       protobufGeneratorTool.generateObject(valueFieldDescriptor.getEnumType(), valueFieldDescriptor.getType().name(), 0, fieldValueMappings));
     } else {
       builder.setField(valueFieldDescriptor,
-                       PROTOBUF_GENERATOR_TOOL.generateRawObject(fieldValueMappingCleanType, pojo.getValueLength(), pojo.getFieldValuesList(), pojo.getConstraints()));
+                       protobufGeneratorTool.generateValue(valueFieldDescriptor, valueFieldDescriptor.getName(), fieldValueMappingCleanType, pojo.getValueLength(),
+                                                            pojo.getFieldValuesList(), pojo.getConstraints()));
     }
 
     return builder.build();

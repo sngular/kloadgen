@@ -43,7 +43,15 @@ public class ProtobufLoadGenerator implements SRLoadGenerator, BaseLoadGenerator
 
   @Override
   public final void setUpGenerator(final String schema, final List<FieldValueMapping> fieldExprMappings) {
-    final ProtobufSchema protobufSchema = new ProtobufSchema(schema);
+    if (org.apache.commons.lang3.StringUtils.isBlank(schema)) {
+      throw new KLoadGenException("Protobuf schema definition is empty");
+    }
+    final ProtobufSchema protobufSchema;
+    try {
+      protobufSchema = new ProtobufSchema(schema);
+    } catch (final RuntimeException ex) {
+      throw new KLoadGenException("Could not parse Protobuf schema: " + ex.getMessage(), ex);
+    }
     this.protobufSchemaProcessor
         .processSchema(SchemaTypeEnum.PROTOBUF, protobufSchema.rawSchema(), new BaseSchemaMetadata<>(
                            ConfluentSchemaMetadata.parse(new SchemaMetadata(1, 1, SchemaTypeEnum.PROTOBUF.name(), Collections.emptyList(), schema))),

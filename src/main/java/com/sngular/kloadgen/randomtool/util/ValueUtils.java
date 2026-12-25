@@ -15,8 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.sngular.kloadgen.util.JMeterHelper;
 import org.apache.avro.Schema;
-import org.apache.jmeter.threads.JMeterContextService;
 
 public class ValueUtils {
 
@@ -25,18 +25,25 @@ public class ValueUtils {
   }
 
   public static List<String> replaceValuesContext(final List<String> fieldValuesList) {
+    if (fieldValuesList == null) {
+      return new ArrayList<>();
+    }
     final List<String> parameterList = new ArrayList<>(fieldValuesList);
 
     parameterList.replaceAll(fieldValue ->
-                                 fieldValue.matches("\\$\\{\\w*}")
-                                     ? JMeterContextService.getContext().getVariables().get(fieldValue.substring(2, fieldValue.length() - 1)) : fieldValue);
+                                 fieldValue != null && fieldValue.matches("\\$\\{(\\w+|__P\\(.*\\))}")
+                                     ? JMeterHelper.checkPropertyOrVariable(fieldValue) : fieldValue);
     return parameterList;
   }
 
   public static String replaceValueContext(final String fieldValue) {
+    if (fieldValue == null) {
+      return null;
+    }
     String value = fieldValue;
-    if (fieldValue.matches("\\$\\{\\w*}")) {
-      value = JMeterContextService.getContext().getVariables().get(fieldValue.substring(2, fieldValue.length() - 1));
+    if (fieldValue.matches("\\$\\{(\\w+|__P\\(.*\\))}")) {
+      final String resolved = JMeterHelper.checkPropertyOrVariable(fieldValue);
+      value = resolved == null ? fieldValue : resolved;
     }
     return value;
   }
@@ -72,9 +79,12 @@ public class ValueUtils {
       case ValidTypeConstants.INT_DATE:
         castValue = LocalDate.parse(value.trim());
         break;
+      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MILLIS:
+      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MICROS:
+        castValue = LocalDateTime.parse(value.trim());
+        break;
       case ValidTypeConstants.INT_TIME_MILLIS:
       case ValidTypeConstants.LONG_TIME_MICROS:
-      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MILLIS:
         castValue = LocalTime.parse(value.trim());
         break;
       case ValidTypeConstants.LONG_TIMESTAMP_MILLIS:
@@ -82,7 +92,6 @@ public class ValueUtils {
         castValue = LocalDateTime.parse(value.trim()).toInstant(ZoneOffset.UTC);
         break;
       case ValidTypeConstants.TIMESTAMP:
-      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MICROS:
         castValue = LocalDateTime.parse(value.trim());
         break;
       case ValidTypeConstants.UUID:

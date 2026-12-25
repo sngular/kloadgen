@@ -74,13 +74,23 @@ public class StatelessGeneratorTool {
     if (checkIfNullFieldValueList(fieldValuesList)) {
       result = fieldType.endsWith("-array") ? new ArrayList<>() : new HashMap<>();
     } else {
-
       final List<String> parameterList = ValueUtils.replaceValuesContext(fieldValuesList);
-      result = RANDOM_ARRAY.generateArray(fieldType, valueLength, parameterList, arraySize, Collections.emptyMap());
-      if ("seq".equals(fieldType)) {
-        result = RandomSequence.generateSeq(fieldName, fieldType, parameterList, context);
-      } else if ("it".equals(fieldType)) {
-        result = RandomIterator.generateIt(fieldName, fieldType, parameterList, context);
+      if ("it".equalsIgnoreCase(fieldType)) {
+        final int size = arraySize == null || arraySize == 0 ? 1 : arraySize;
+        final List<Object> values = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+          values.add(RandomIterator.generateIteratorForFieldValueList(fieldName, fieldType, parameterList, context));
+        }
+        result = values;
+      } else if ("seq".equalsIgnoreCase(fieldType)) {
+        final int size = arraySize == null || arraySize == 0 ? 1 : arraySize;
+        final List<Object> values = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
+          values.add(RandomSequence.generateSeq(fieldName, fieldType, parameterList, context));
+        }
+        result = values;
+      } else {
+        result = RANDOM_ARRAY.generateArray(fieldType, valueLength, parameterList, arraySize, Collections.emptyMap());
       }
     }
     return result;

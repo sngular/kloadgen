@@ -48,7 +48,13 @@ public final class JsonSRLoadGenerator implements SRLoadGenerator, BaseLoadGener
   }
 
   public void setUpGenerator(final String schema, final List<FieldValueMapping> fieldExprMappings) {
+    if (org.apache.commons.lang3.StringUtils.isBlank(schema)) {
+      throw new KLoadGenException("JSON schema definition is empty");
+    }
     final var parsedSchema = new JsonSchemaProvider().parseSchema(schema, Collections.emptyList(), true);
+    if (parsedSchema.isEmpty()) {
+      throw new KLoadGenException("Could not parse JSON schema definition");
+    }
     metadata =
         parsedSchema.map(parsSchema -> Pair.of(new BaseSchemaMetadata(ConfluentSchemaMetadata.parse(new SchemaMetadata(1, 1, SchemaTypeEnum.JSON.name(), Collections.emptyList(),
                                                                                                                        schema))),
@@ -57,6 +63,9 @@ public final class JsonSRLoadGenerator implements SRLoadGenerator, BaseLoadGener
   }
 
   public EnrichedRecord nextMessage() {
+    if (metadata == null) {
+      throw new KLoadGenException("JSON schema metadata is not initialized");
+    }
     return EnrichedRecord.builder().schemaMetadata(
         metadata.getLeft().getSchemaMetadataAdapter()
     ).genericRecord(jsonSchemaProcessor.next()).build();
