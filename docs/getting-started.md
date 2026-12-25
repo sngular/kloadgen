@@ -6,10 +6,9 @@ Now that you know what KLoadGen is and that you are familiar with its components
 
 You will need these tools to start using the plugin:
 
-- JDK/JRE 11+ 
-  - (17 recommended)
-- JMeter 5.4+
-  - (5.6.2 recommended)
+- JDK 21+ 
+  - (Java 21 minimum; Java 25 compatible and tested in CI)
+- JMeter 5.6.3+
 - Maven
 
 ## Quickstart
