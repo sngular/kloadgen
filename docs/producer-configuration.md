@@ -166,3 +166,8 @@ Values will also be included. They will be considered of type `string`, whether 
 - **GenericJsonRecordSerializer**: maps the data and sends it.
 
 - **ProtobufSerializer**: transforms the data into an array of bytes and sends it.
+
+> **Java compatibility:** KLoadGen requires Java 21+ (CI verifies Java 21 and Java 25).
+
+> **Kafka security:** Producer and consumer samplers apply security.protocol, sasl.mechanism, Kerberos (kerberos.auth.enabled=YES), JAAS (jaas.enabled=YES with inline sasl.jaas.config text or a java.security.auth.login.config file path), and SSL properties from the sampler configuration.
+
