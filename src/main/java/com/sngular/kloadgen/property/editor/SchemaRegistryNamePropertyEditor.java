@@ -84,7 +84,7 @@ public class SchemaRegistryNamePropertyEditor extends PropertyEditorSupport impl
 
   @Override
   public final void setValue(final Object value) {
-    this.schemaRegistryName.setSelectedItem(Objects.requireNonNullElse(value, 0));
+    this.schemaRegistryName.setSelectedItem(Objects.requireNonNullElse(value, ""));
   }
 
   @Override

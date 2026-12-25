@@ -8,10 +8,9 @@ package com.sngular.kloadgen.serializer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.util.Arrays;
-
-import javax.xml.bind.DatatypeConverter;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.protobuf.Descriptors.Descriptor;
 import com.google.protobuf.DynamicMessage;
@@ -20,44 +19,59 @@ import io.confluent.kafka.schemaregistry.protobuf.ProtobufSchema;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.header.Headers;
+
 import org.apache.kafka.common.serialization.Serializer;
 
 @Slf4j
 public class ProtobufSerializer<T extends EnrichedRecord> implements Serializer<T> {
 
-  private static final byte MAGIC_BYTE = 0x0;
+  private static final Map<Descriptor, MessageIndexes> INDEXES_CACHE = new ConcurrentHashMap<>();
 
-  private static final int ID_SIZE = 4;
+  private Map<String, ?> configs = Map.of();
+
+  @Override
+  public void configure(final Map<String, ?> configs, final boolean isKey) {
+    this.configs = configs == null ? Map.of() : Map.copyOf(configs);
+  }
 
   @Override
   public final byte[] serialize(final String topic, final T data) {
+    return serialize(topic, null, data);
+  }
+
+  @Override
+  public final byte[] serialize(final String topic, final Headers headers, final T data) {
     try {
       byte[] result = null;
 
       if (data != null) {
         log.debug("data='{}'", data);
 
+        final SchemaIdCodec codec = SchemaIdCodec.forRecord(configs, false, data);
+        final long schemaId = codec.resolveId(Objects.requireNonNull(data.getSchemaMetadata(), "Missing schema metadata"));
+        codec.writeHeader(headers, schemaId);
+
+        final DynamicMessage dynamicMessage = (DynamicMessage) data.getGenericRecord();
+        final Descriptor descriptor = dynamicMessage.getDescriptorForType();
+        final MessageIndexes indexes = indexesFor(descriptor);
+
         final ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        byteArrayOutputStream.write(MAGIC_BYTE);
-        byteArrayOutputStream.write(ByteBuffer.allocate(ID_SIZE).put(Arrays.copyOfRange(data.getSchemaMetadata().getId().toString().getBytes(), 0, ID_SIZE)).array());
-        final Descriptor descriptor = ((DynamicMessage) data.getGenericRecord()).getDescriptorForType();
-        final ProtobufSchema schema = new ProtobufSchema(descriptor);
-        final MessageIndexes indexes = schema.toMessageIndexes(descriptor.getFullName());
+        byteArrayOutputStream.write(codec.encodePayloadPrefix(schemaId));
         byteArrayOutputStream.write(indexes.toByteArray());
-        ((DynamicMessage) data.getGenericRecord()).writeTo(byteArrayOutputStream);
+        dynamicMessage.writeTo(byteArrayOutputStream);
         result = byteArrayOutputStream.toByteArray();
-        log.debug("serialized data='{}'", DatatypeConverter.printHexBinary(result));
+        log.debug("serialized {} bytes", result.length);
       }
       return result;
-    } catch (final IOException ex) {
+    } catch (final IOException | RuntimeException ex) {
       throw new SerializationException("Can't serialize data='" + data + "' for topic='" + topic + "'", ex);
     }
   }
 
-  @Override
-  public final byte[] serialize(final String topic, final Headers headers, final T data) {
-    return serialize(topic, data);
+  private static MessageIndexes indexesFor(final Descriptor descriptor) {
+    return INDEXES_CACHE.computeIfAbsent(descriptor, key -> {
+      final ProtobufSchema schema = new ProtobufSchema(descriptor);
+      return schema.toMessageIndexes(descriptor.getFullName());
+    });
   }
-
 }
-

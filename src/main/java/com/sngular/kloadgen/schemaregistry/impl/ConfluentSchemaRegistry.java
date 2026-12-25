@@ -20,6 +20,7 @@ import io.confluent.kafka.schemaregistry.client.SchemaRegistryClient;
 import io.confluent.kafka.schemaregistry.client.rest.exceptions.RestClientException;
 import io.confluent.kafka.serializers.AbstractKafkaSchemaSerDeConfig;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 
 @Slf4j
 public final class ConfluentSchemaRegistry implements SchemaRegistryAdapter {
@@ -38,49 +39,63 @@ public final class ConfluentSchemaRegistry implements SchemaRegistryAdapter {
 
   @Override
   public void setSchemaRegistryClient(final Map<String, ?> properties) {
+    if (properties == null || properties.get(this.getSchemaRegistryUrlKey()) == null) {
+      throw new KLoadGenException("Missing configuration '" + this.getSchemaRegistryUrlKey() + "'");
+    }
     final String url = properties.get(this.getSchemaRegistryUrlKey()).toString();
-    this.schemaRegistryClient = (SchemaRegistryClient) SchemaRegistryFactory.getSchemaRegistryClient(SchemaRegistryEnum.CONFLUENT, url, properties);
-
+    setSchemaRegistryClient(url, properties);
   }
 
   @Override
   public Collection<String> getAllSubjects() {
+    ensureClient();
     try {
       return new ArrayList<>(this.schemaRegistryClient.getAllSubjects());
     } catch (RestClientException | IOException e) {
-      throw new KLoadGenException(e.getMessage());
+      throw new KLoadGenException(e.getMessage(), e);
     }
   }
 
   @Override
   public BaseSchemaMetadata<ConfluentSchemaMetadata> getLatestSchemaMetadata(final String subjectName) {
+    ensureClient();
     try {
       final SchemaMetadataAdapter schemaMetadataAdapter = ConfluentSchemaMetadata.parse(this.schemaRegistryClient.getLatestSchemaMetadata(subjectName));
       return new BaseSchemaMetadata(schemaMetadataAdapter);
     } catch (RestClientException | IOException e) {
-      throw new KLoadGenException(e.getMessage());
+      throw new KLoadGenException(e.getMessage(), e);
     }
   }
 
+  @Override
   public BaseParsedSchema<ConfluentAbstractParsedSchemaMetadata> getSchemaBySubject(final String subjectName) {
+    ensureClient();
     try {
       final ConfluentSchemaMetadata schemaMetadata = ConfluentSchemaMetadata.parse(this.schemaRegistryClient.getLatestSchemaMetadata(subjectName));
       final ParsedSchema parsedSchema = new ParsedSchema(this.schemaRegistryClient.getSchemaBySubjectAndId(subjectName, schemaMetadata.getId()));
       final AbstractParsedSchemaAdapter abstractParsedSchemaAdapter = ConfluentAbstractParsedSchemaMetadata.parse(parsedSchema);
       return new BaseParsedSchema(abstractParsedSchemaAdapter);
     } catch (RestClientException | IOException e) {
-      throw new KLoadGenException(e.getMessage());
+      throw new KLoadGenException(e.getMessage(), e);
     }
   }
 
+  @Override
   public BaseParsedSchema<ConfluentAbstractParsedSchemaMetadata> getSchemaBySubjectAndId(final String subjectName,
       final BaseSchemaMetadata<? extends SchemaMetadataAdapter> metadata) {
+    ensureClient();
     try {
       final ParsedSchema parsedSchema = new ParsedSchema(this.schemaRegistryClient.getSchemaBySubjectAndId(subjectName, metadata.getSchemaMetadataAdapter().getId()));
       final AbstractParsedSchemaAdapter abstractParsedSchemaAdapter = ConfluentAbstractParsedSchemaMetadata.parse(parsedSchema);
       return new BaseParsedSchema(abstractParsedSchemaAdapter);
     } catch (RestClientException | IOException e) {
-      throw new KLoadGenException(e.getMessage());
+      throw new KLoadGenException(e.getMessage(), e);
+    }
+  }
+
+  private void ensureClient() {
+    if (schemaRegistryClient == null) {
+      throw new KLoadGenException("Schema registry client is not configured");
     }
   }
 }

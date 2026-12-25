@@ -7,87 +7,64 @@
 package com.sngular.kloadgen.serializer;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.util.HashMap;
 import java.util.Map;
 
 import com.sngular.kloadgen.util.PropsKeysHelper;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericDatumReader;
-import org.apache.avro.io.Decoder;
 import org.apache.avro.io.DecoderFactory;
 import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.header.Headers;
+
 import org.apache.kafka.common.serialization.Deserializer;
 
 @Slf4j
 public class AvroDeserializer implements Deserializer<Object> {
 
-  private static final byte MAGIC_BYTE = 0x0;
+  private final ThreadLocal<Boolean> isKey = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
-  private static final int ID_SIZE = 32;
+  private Map<String, ?> configs = Map.of();
 
-  private static final Map<String, Object> CONFIGS = new HashMap<>();
-
-  private boolean isKey;
+  private SchemaIdCodec codec;
 
   @Override
   public final void configure(final Map<String, ?> configs, final boolean isKey) {
-    AvroDeserializer.CONFIGS.putAll(configs);
-    this.isKey = isKey;
+    this.configs = configs == null ? Map.of() : Map.copyOf(configs);
+    this.isKey.set(isKey);
+    this.codec = SchemaIdCodec.fromConfig(this.configs, isKey);
   }
 
   @Override
   public final Object deserialize(final String topic, final byte[] data) {
-
-    final Object result;
-    final String schemaString;
-    final Decoder decoder;
-
-    schemaString = (String) (isKey ? CONFIGS.get(PropsKeysHelper.KEY_SCHEMA) : CONFIGS.get(PropsKeysHelper.VALUE_SCHEMA));
-
-    if (!schemaString.isEmpty()) {
-      final var parser = new Schema.Parser();
-      final var avroSchema = parser.parse(schemaString);
-
-      final var buffer = getByteBuffer(data);
-      final var reader = new GenericDatumReader<>(avroSchema);
-
-      final int length = buffer.limit() - 5;
-      final int start = buffer.position() + buffer.arrayOffset();
-
-      try {
-        decoder = DecoderFactory.get().binaryDecoder(buffer.array(), start, length, null);
-        result = reader.read(null, decoder);
-      } catch (final IOException ex) {
-        throw new SerializationException("Error deserializing Avro message");
-      }
-
-      return result;
-
-    } else {
-      throw new SerializationException("Error deserializing AVRO message - null schema");
-    }
+    return deserialize(topic, null, data);
   }
 
   @Override
   public final Object deserialize(final String topic, final Headers headers, final byte[] data) {
-    return deserialize(topic, data);
-  }
+    if (data == null) {
+      return null;
+    }
 
-  private ByteBuffer getByteBuffer(final byte[] payload) {
-    final var buffer = ByteBuffer.wrap(payload);
-    if (buffer.get() != MAGIC_BYTE) {
-      throw new SerializationException("Unknown magic byte!");
-    } else {
-      buffer.position(buffer.position() + ID_SIZE);
-      return buffer;
+    final String schemaString = (String) (Boolean.TRUE.equals(isKey.get()) ? configs.get(PropsKeysHelper.KEY_SCHEMA) : configs.get(PropsKeysHelper.VALUE_SCHEMA));
+    if (schemaString == null || schemaString.isEmpty()) {
+      throw new SerializationException("Error deserializing AVRO message - null schema");
+    }
+
+    try {
+      final var parser = new Schema.Parser();
+      final var avroSchema = parser.parse(schemaString);
+      final byte[] payload = (codec == null ? SchemaIdCodec.fromConfig(configs, isKey.get()) : codec).decodePayload(data, headers);
+      final var reader = new GenericDatumReader<>(avroSchema);
+      final var decoder = DecoderFactory.get().binaryDecoder(payload, null);
+      return reader.read(null, decoder);
+    } catch (final IOException | RuntimeException ex) {
+      throw new SerializationException("Error deserializing Avro message", ex);
     }
   }
 
   @Override
   public void close() {
-    // No need to be implemented
+    isKey.remove();
   }
 }
