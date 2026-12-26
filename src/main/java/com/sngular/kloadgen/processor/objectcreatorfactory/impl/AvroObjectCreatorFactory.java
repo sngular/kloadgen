@@ -30,7 +30,7 @@ import org.apache.commons.collections4.IteratorUtils;
 
 public final class AvroObjectCreatorFactory implements ObjectCreatorFactory {
 
-  private static final AvroGeneratorTool AVRO_GENERATOR_TOOL = new AvroGeneratorTool();
+  private final AvroGeneratorTool avroGeneratorTool = new AvroGeneratorTool();
 
   private static final Set<Type> TYPES_SET = EnumSet.of(Type.INT, Type.DOUBLE, Type.FLOAT, Type.BOOLEAN, Type.STRING, Type.LONG, Type.BYTES, Type.FIXED);
 
@@ -73,12 +73,12 @@ public final class AvroObjectCreatorFactory implements ObjectCreatorFactory {
   }
 
   private Map<Object, Object> createFinalMap(final SchemaProcessorPOJO pojo) {
-    return (Map<Object, Object>) AVRO_GENERATOR_TOOL.generateMap(pojo.getFieldNameSubEntity(), SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()),
+    return (Map<Object, Object>) avroGeneratorTool.generateMap(pojo.getFieldNameSubEntity(), SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()),
                                                                  pojo.getValueLength(), pojo.getFieldValuesList(), pojo.getFieldSize(), Collections.emptyMap());
   }
 
   private String generateString(final Integer valueLength) {
-    return String.valueOf(AVRO_GENERATOR_TOOL.generateRawObject("string", valueLength, Collections.emptyList(), Collections.emptyMap()));
+    return String.valueOf(avroGeneratorTool.generateRawObject("string", valueLength, Collections.emptyList(), Collections.emptyMap()));
   }
 
   @Override
@@ -110,9 +110,12 @@ public final class AvroObjectCreatorFactory implements ObjectCreatorFactory {
     } else {
       valueType = pojo.getValueType();
     }
-    final Object valueObject = AVRO_GENERATOR_TOOL.generateObject(Objects.requireNonNull(fieldSchema), pojo.getCompleteFieldName(),
-                                                                  valueType, pojo.getValueLength(),
-                                                                  pojo.getFieldValuesList(), extractConstraints(fieldSchema));
+    Object valueObject = avroGeneratorTool.generateObject(Objects.requireNonNull(fieldSchema), pojo.getCompleteFieldName(),
+                                                             valueType, pojo.getValueLength(),
+                                                             pojo.getFieldValuesList(), extractConstraints(fieldSchema));
+    if (fieldSchema.getType() == Type.BYTES && valueObject instanceof byte[] bytes) {
+      valueObject = java.nio.ByteBuffer.wrap(bytes);
+    }
 
     return assignObject(pojo.getRootFieldName(), pojo.getFieldNameSubEntity(), valueObject);
   }
@@ -172,7 +175,7 @@ public final class AvroObjectCreatorFactory implements ObjectCreatorFactory {
   }
 
   private List<Object> createFinalArray(final SchemaProcessorPOJO pojo) {
-    return (ArrayList) AVRO_GENERATOR_TOOL.generateArray(pojo.getFieldNameSubEntity(), SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()), pojo.getValueLength(),
+    return (ArrayList) avroGeneratorTool.generateArray(pojo.getFieldNameSubEntity(), SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()), pojo.getValueLength(),
                                                          pojo.getFieldValuesList(), pojo.getFieldSize(), Collections.emptyMap());
   }
 

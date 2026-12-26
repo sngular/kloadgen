@@ -15,6 +15,7 @@ import org.apache.avro.generic.GenericRecord;
 import org.apache.avro.io.DatumWriter;
 import org.apache.avro.io.Encoder;
 import org.apache.avro.io.EncoderFactory;
+import org.apache.kafka.common.errors.SerializationException;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Serializer;
 
@@ -27,25 +28,24 @@ public class GenericAvroRecordSerializer<T extends GenericRecord> implements Ser
 
   @Override
   public final byte[] serialize(final String topic, final T data) {
-    final DatumWriter<T> writer = new GenericDatumWriter<>(data.getSchema());
-
-    byte[] dataBytes = new byte[0];
-    final var stream = new ByteArrayOutputStream();
-    final Encoder jsonEncoder;
-    try {
-      jsonEncoder = EncoderFactory.get().jsonEncoder(
-          data.getSchema(), stream);
-      writer.write(data, jsonEncoder);
-      jsonEncoder.flush();
-      dataBytes = stream.toByteArray();
-    } catch (final IOException ex) {
-      log.error("Serialization error:" + ex.getMessage());
-    }
-    return dataBytes;
+    return serialize(topic, null, data);
   }
 
   @Override
   public final byte[] serialize(final String topic, final Headers headers, final T data) {
-    return serialize(topic, data);
+    if (data == null) {
+      return null;
+    }
+    final DatumWriter<T> writer = new GenericDatumWriter<>(data.getSchema());
+    try {
+      final var stream = new ByteArrayOutputStream();
+      final Encoder jsonEncoder = EncoderFactory.get().jsonEncoder(data.getSchema(), stream);
+      writer.write(data, jsonEncoder);
+      jsonEncoder.flush();
+      return stream.toByteArray();
+    } catch (final IOException ex) {
+      log.error("Serialization error", ex);
+      throw new SerializationException("Serialization error for topic '" + topic + "'", ex);
+    }
   }
 }

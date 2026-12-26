@@ -27,6 +27,7 @@ import com.sngular.kloadgen.exception.KLoadGenException;
 import com.sngular.kloadgen.model.PropertyMapping;
 import com.sngular.kloadgen.schemaregistry.SchemaRegistryAdapter;
 import com.sngular.kloadgen.schemaregistry.SchemaRegistryManagerFactory;
+import com.sngular.kloadgen.util.JMeterHelper;
 import com.sngular.kloadgen.util.ProducerKeysHelper;
 import com.sngular.kloadgen.util.PropsKeysHelper;
 import com.sngular.kloadgen.util.SchemaRegistryKeyHelper;
@@ -40,6 +41,7 @@ import org.apache.jmeter.testbeans.gui.TableEditor;
 import org.apache.jmeter.testbeans.gui.TestBeanGUI;
 import org.apache.jmeter.testbeans.gui.TestBeanPropertyEditor;
 import org.apache.jmeter.threads.JMeterContextService;
+import org.apache.kafka.common.config.SslConfigs;
 
 @Slf4j
 public class SchemaRegistryConfigPropertyEditor extends PropertyEditorSupport implements ActionListener, TestBeanPropertyEditor, ClearGui {
@@ -67,9 +69,7 @@ public class SchemaRegistryConfigPropertyEditor extends PropertyEditorSupport im
 
   private void init() {
     panel.setLayout(new BorderLayout());
-
     panel.add(schemaRegistryUrl);
-
     panel.add(testSchemaRepoBtn, BorderLayout.AFTER_LINE_ENDS);
     this.testSchemaRepoBtn.addActionListener(this);
   }
@@ -120,24 +120,18 @@ public class SchemaRegistryConfigPropertyEditor extends PropertyEditorSupport im
       this.schemaRegistryUrl.setText(value.toString());
       super.setValue(value.toString());
     }
-
   }
 
   @Override
   public final void actionPerformed(final ActionEvent actionEvent) {
-
     try {
-      //Get current test GUI component
       final var testBeanGUI = (TestBeanGUI) GuiPackage.getInstance().getCurrentGui();
       final var customizer = TestBeanGUI.class.getDeclaredField(PropsKeysHelper.CUSTOMIZER);
       customizer.setAccessible(true);
-
-      //From TestBeanGUI retrieve Bean Customizer as it includes all editors like ClassPropertyEditor, TableEditor
       final var testBeanCustomizer = (GenericTestBeanCustomizer) customizer.get(testBeanGUI);
       final var editors = GenericTestBeanCustomizer.class.getDeclaredField(PropsKeysHelper.EDITORS);
       editors.setAccessible(true);
 
-      //Retrieve TableEditor and set all fields with default values to it
       final var propertyEditors = (PropertyEditor[]) editors.get(testBeanCustomizer);
       final Map<String, String> schemaProperties = new HashMap<>();
       for (PropertyEditor propertyEditor : propertyEditors) {
@@ -149,73 +143,80 @@ public class SchemaRegistryConfigPropertyEditor extends PropertyEditorSupport im
         }
       }
       final Map<String, String> originals = new HashMap<>();
-
       final String schemaRegistryName = schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME);
+      if (StringUtils.isBlank(schemaRegistryName)) {
+        throw new KLoadGenException("Schema registry name is required");
+      }
+      final String registryUrl = checkPropertyOrVariable(schemaRegistryUrl.getText());
       JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME, schemaRegistryName);
-
       final SchemaRegistryAdapter schemaRegistryManager = SchemaRegistryManagerFactory.getSchemaRegistry(schemaRegistryName);
-
-      originals.put(schemaRegistryManager.getSchemaRegistryUrlKey(), checkPropertyOrVariable(schemaRegistryUrl.getText()));
+      originals.put(schemaRegistryManager.getSchemaRegistryUrlKey(), registryUrl);
 
       if (ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG))) {
         JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG, ProducerKeysHelper.FLAG_YES);
-        if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE.equalsIgnoreCase(schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY))) {
+        final String authMethod = schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY);
+        if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE.equalsIgnoreCase(authMethod)) {
           JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY, SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE);
-
           originals.put(AbstractKafkaSchemaSerDeConfig.BASIC_AUTH_CREDENTIALS_SOURCE, "USER_INFO");
           originals.put(AbstractKafkaSchemaSerDeConfig.USER_INFO_CONFIG, schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_USERNAME_KEY) + ":"
-                                                                         + schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_PASSWORD_KEY));
+                                                                          + schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_PASSWORD_KEY));
+        } else if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_TYPE.equalsIgnoreCase(authMethod)) {
+          JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY, SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_TYPE);
+          originals.put(AbstractKafkaSchemaSerDeConfig.BEARER_AUTH_CREDENTIALS_SOURCE, "STATIC_TOKEN");
+          originals.put(AbstractKafkaSchemaSerDeConfig.BEARER_AUTH_TOKEN_CONFIG, schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_KEY));
         }
       }
+      copySslProperties(schemaProperties, originals);
 
-      schemaRegistryManager.setSchemaRegistryClient(getAsText(), originals);
+      schemaRegistryManager.setSchemaRegistryClient(registryUrl, originals);
       final var subjects = schemaRegistryManager.getAllSubjects();
 
-      JMeterContextService.getContext().getProperties().setProperty(schemaRegistryManager.getSchemaRegistryUrlKey(), checkPropertyOrVariable(schemaRegistryUrl.getText()));
+      JMeterContextService.getContext().getProperties().setProperty(schemaRegistryManager.getSchemaRegistryUrlKey(), registryUrl);
       JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SUBJECTS, StringUtils.join(subjects, ","));
-      if (ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG))) {
-        JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG, ProducerKeysHelper.FLAG_YES);
-        if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE.equalsIgnoreCase(schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY))) {
-          JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY, SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE);
-          JMeterContextService.getContext().getProperties().setProperty(AbstractKafkaSchemaSerDeConfig.BASIC_AUTH_CREDENTIALS_SOURCE, "USER_INFO");
-          JMeterContextService.getContext().getProperties().setProperty(AbstractKafkaSchemaSerDeConfig.USER_INFO_CONFIG,
-                                                                        schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_USERNAME_KEY) + ":"
-                                                                        + schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_PASSWORD_KEY));
-        } else if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_TYPE.equalsIgnoreCase(schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY))) {
-          JMeterContextService.getContext().getProperties().setProperty(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY, SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_TYPE);
-          JMeterContextService.getContext().getProperties().setProperty(AbstractKafkaSchemaSerDeConfig.BEARER_AUTH_CREDENTIALS_SOURCE, "STATIC_TOKEN");
-          JMeterContextService.getContext().getProperties()
-                              .setProperty(AbstractKafkaSchemaSerDeConfig.BEARER_AUTH_TOKEN_CONFIG, schemaProperties.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_KEY));
-        }
-      }
-      JOptionPane.showMessageDialog(null, "Successful contacting Schema Registry at : " + checkPropertyOrVariable(schemaRegistryUrl.getText())
+      JOptionPane.showMessageDialog(null, "Successful contacting Schema Registry at : " + registryUrl
                                           + "\n Number of subjects in the Registry : " + subjects.size(), "Successful connection to Schema Registry",
                                     JOptionPane.INFORMATION_MESSAGE);
-    } catch (NoSuchFieldException | IllegalAccessException | NullPointerException | KLoadGenException e) {
+    } catch (final NoSuchFieldException | IllegalAccessException | RuntimeException e) {
       JOptionPane.showMessageDialog(null, "Failed retrieve schema properties: " + e.getMessage(), "ERROR: Failed to retrieve properties!", JOptionPane.ERROR_MESSAGE);
       log.error(e.getMessage(), e);
     }
+  }
 
+  private void copySslProperties(final Map<String, String> schemaProperties, final Map<String, String> originals) {
+    putSsl(originals, schemaProperties, SslConfigs.SSL_KEYSTORE_LOCATION_CONFIG, SchemaRegistryKeyHelper.SSL_KEYSTORE_LOCATION_KEY,
+           SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_KEYSTORE_LOCATION_KEY);
+    putSsl(originals, schemaProperties, SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG, SchemaRegistryKeyHelper.SSL_KEYSTORE_PASSWORD_KEY,
+           SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_KEYSTORE_PASSWORD_KEY);
+    putSsl(originals, schemaProperties, SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG, SchemaRegistryKeyHelper.SSL_TRUSTSTORE_LOCATION_KEY,
+           SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_TRUSTSTORE_LOCATION_KEY);
+    putSsl(originals, schemaProperties, SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG, SchemaRegistryKeyHelper.SSL_TRUSTSTORE_PASSWORD_KEY,
+           SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_TRUSTSTORE_PASSWORD_KEY);
+  }
+
+  private void putSsl(
+      final Map<String, String> originals, final Map<String, String> schemaProperties,
+      final String standardKey, final String standardProperty, final String prefixedProperty) {
+    final String value = StringUtils.isNotBlank(schemaProperties.get(standardProperty))
+        ? schemaProperties.get(standardProperty) : schemaProperties.get(prefixedProperty);
+    if (StringUtils.isNotBlank(value)) {
+      originals.put(standardKey, value);
+    }
   }
 
   private Map<String, String> fromListToPropertiesMap(final List<PropertyMapping> schemaProperties) {
     final Map<String, String> propertiesMap = new HashMap<>();
+    if (schemaProperties == null) {
+      return propertiesMap;
+    }
     for (PropertyMapping property : schemaProperties) {
-      propertiesMap.put(property.getPropertyName(), checkPropertyOrVariable(property.getPropertyValue()));
+      if (property != null && StringUtils.isNotBlank(property.getPropertyName())) {
+        propertiesMap.put(property.getPropertyName(), checkPropertyOrVariable(property.getPropertyValue()));
+      }
     }
     return propertiesMap;
   }
 
   private String checkPropertyOrVariable(final String textToCheck) {
-    final String result;
-    if (textToCheck.matches("\\$\\{__P\\(.*\\)}")) {
-      result = JMeterContextService.getContext().getProperties().getProperty(textToCheck.substring(6, textToCheck.length() - 2));
-    } else if (textToCheck.matches("\\$\\{\\w*}")) {
-      result = JMeterContextService.getContext().getVariables().get(textToCheck.substring(2, textToCheck.length() - 1));
-    } else {
-      result = textToCheck;
-    }
-    return result;
+    return JMeterHelper.checkPropertyOrVariable(textToCheck);
   }
-
 }

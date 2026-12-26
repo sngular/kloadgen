@@ -66,6 +66,7 @@ class ExtractorFactoryTest {
     properties.clear();
     jmeterHelperMockedStatic.close();
     jmeterContextServiceMockedStatic.close();
+    ExtractorFactory.configExtractorFactory(new AvroExtractor(), new JsonExtractor(), new ProtobufExtractor());
   }
 
   @Test

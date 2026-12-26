@@ -6,7 +6,6 @@
 
 package com.sngular.kloadgen.sampler;
 
-import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,8 +17,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 
-import javax.validation.constraints.NotNull;
-
+import com.sngular.kloadgen.common.SchemaTypeEnum;
 import com.sngular.kloadgen.exception.KLoadGenException;
 import com.sngular.kloadgen.loadgen.BaseLoadGenerator;
 import com.sngular.kloadgen.loadgen.impl.AvroSRLoadGenerator;
@@ -28,17 +26,18 @@ import com.sngular.kloadgen.loadgen.impl.PlainTextLoadGenerator;
 import com.sngular.kloadgen.loadgen.impl.ProtobufLoadGenerator;
 import com.sngular.kloadgen.model.FieldValueMapping;
 import com.sngular.kloadgen.model.HeaderMapping;
-import com.sngular.kloadgen.randomtool.generator.StatelessGeneratorTool;
 import com.sngular.kloadgen.schemaregistry.SchemaRegistryAdapter;
 import com.sngular.kloadgen.schemaregistry.SchemaRegistryManagerFactory;
+import com.sngular.kloadgen.serializer.AvroSerializer;
+import com.sngular.kloadgen.serializer.GenericAvroRecordSerializer;
+import com.sngular.kloadgen.serializer.GenericJsonRecordSerializer;
+import com.sngular.kloadgen.serializer.ProtobufSerializer;
+import com.sngular.kloadgen.util.JMeterHelper;
 import com.sngular.kloadgen.util.ProducerKeysHelper;
 import com.sngular.kloadgen.util.PropsKeysHelper;
 import com.sngular.kloadgen.util.SchemaRegistryKeyHelper;
 import io.apicurio.registry.resolver.SchemaResolverConfig;
-import io.apicurio.registry.serde.SerdeConfig;
 import io.confluent.kafka.schemaregistry.client.SchemaRegistryClientConfig;
-import org.apache.avro.SchemaParseException;
-import org.apache.commons.lang3.ObjectUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.jmeter.config.Arguments;
 import org.apache.jmeter.protocol.java.sampler.JavaSamplerContext;
@@ -51,12 +50,33 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.config.SaslConfigs;
 import org.apache.kafka.common.config.SslConfigs;
 import org.apache.kafka.common.security.auth.SecurityProtocol;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 public final class SamplerUtil {
 
-  private static final StatelessGeneratorTool STATELESS_GENERATOR_TOOL = new StatelessGeneratorTool();
+  private static final Logger LOG = LoggerFactory.getLogger(SamplerUtil.class);
 
   private static final Set<String> JSON_TYPE_SET = Set.of("json-schema", "json");
+
+  private static final Set<String> NON_KAFKA_PARAMETERS = Set.of(
+      ProducerKeysHelper.KAFKA_TOPIC_CONFIG,
+      ProducerKeysHelper.ZOOKEEPER_SERVERS,
+      ProducerKeysHelper.KERBEROS_ENABLED,
+      ProducerKeysHelper.JAAS_ENABLED,
+      ProducerKeysHelper.SSL_ENABLED,
+      ProducerKeysHelper.APICURIO_LEGACY_ID_HANDLER,
+      ProducerKeysHelper.APICURIO_ENABLE_HEADERS_ID,
+      ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG,
+      ProducerKeysHelper.JAVA_SEC_KRB5_CONFIG,
+      PropsKeysHelper.TIMEOUT_MILLIS);
+
+  private static final Map<String, String> KEY_TYPE_ALIASES = Map.ofEntries(
+      Map.entry("integer", "int"),
+      Map.entry("int32", "int"),
+      Map.entry("int64", "long"),
+      Map.entry("str", "string"),
+      Map.entry("bool", "boolean"));
 
   private SamplerUtil() {
   }
@@ -101,63 +121,6 @@ public final class SamplerUtil {
     return defaultParameters;
   }
 
-  public static Properties setupCommonProperties(final JavaSamplerContext context) {
-    final Properties props = new Properties();
-
-    props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, context.getParameter(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG));
-    if ("true".equals(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.SCHEMA_KEYED_MESSAGE_KEY))) {
-      props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_SERIALIZER_CLASS_PROPERTY));
-    } else if ("true".equals(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.SIMPLE_KEYED_MESSAGE_KEY))) {
-      props.put(PropsKeysHelper.MESSAGE_KEY_KEY_TYPE, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_TYPE));
-      props.put(PropsKeysHelper.MESSAGE_KEY_KEY_VALUE, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_VALUE));
-      if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_SCHEMA_TYPE))) {
-        props.put(PropsKeysHelper.KEY_SCHEMA_TYPE, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_SCHEMA_TYPE));
-      }
-      props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_SERIALIZER_CLASS_PROPERTY));
-    } else {
-      props.put(PropsKeysHelper.SCHEMA_KEYED_MESSAGE_KEY, Boolean.FALSE);
-    }
-
-    if (Objects.nonNull(context.getParameter(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG))) {
-      props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, context.getParameter(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG));
-    }
-
-    props.put(ProducerConfig.ACKS_CONFIG, context.getParameter(ProducerConfig.ACKS_CONFIG));
-    props.put(ProducerConfig.SEND_BUFFER_CONFIG, context.getParameter(ProducerConfig.SEND_BUFFER_CONFIG));
-    props.put(ProducerConfig.RECEIVE_BUFFER_CONFIG, context.getParameter(ProducerConfig.RECEIVE_BUFFER_CONFIG));
-    props.put(ProducerConfig.BATCH_SIZE_CONFIG, context.getParameter(ProducerConfig.BATCH_SIZE_CONFIG));
-    props.put(ProducerConfig.LINGER_MS_CONFIG, context.getParameter(ProducerConfig.LINGER_MS_CONFIG));
-    props.put(ProducerConfig.BUFFER_MEMORY_CONFIG, context.getParameter(ProducerConfig.BUFFER_MEMORY_CONFIG));
-    props.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, context.getParameter(ProducerConfig.COMPRESSION_TYPE_CONFIG));
-    props.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, context.getParameter(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
-    props.put(ProducerKeysHelper.SASL_MECHANISM, context.getParameter(ProducerKeysHelper.SASL_MECHANISM));
-
-    final String schemaRegistryNameValue = JavaSamplerContext.getJMeterVariables().get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME);
-    final String enableSchemaRegistrationValue = context.getParameter(SchemaRegistryKeyHelper.ENABLE_AUTO_SCHEMA_REGISTRATION_CONFIG);
-    if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_APICURIO.equalsIgnoreCase(schemaRegistryNameValue)) {
-      props.put(SerdeConfig.AUTO_REGISTER_ARTIFACT, enableSchemaRegistrationValue);
-      props.put(SchemaResolverConfig.REGISTRY_URL, JavaSamplerContext.getJMeterVariables().get(SchemaResolverConfig.REGISTRY_URL));
-      props.put(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL, JavaSamplerContext.getJMeterVariables().get(SchemaResolverConfig.REGISTRY_URL));
-    } else {
-      props.put(SchemaRegistryKeyHelper.ENABLE_AUTO_SCHEMA_REGISTRATION_CONFIG, enableSchemaRegistrationValue);
-      final String schemaRegistryURL = JavaSamplerContext.getJMeterVariables().get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL);
-      if (StringUtils.isNotBlank(schemaRegistryURL)) {
-        props.put(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL, schemaRegistryURL);
-      }
-    }
-
-    final Iterator<String> parameters = context.getParameterNamesIterator();
-    parameters.forEachRemaining(parameter -> {
-      if (parameter.startsWith("_")) {
-        props.put(parameter.substring(1), context.getParameter(parameter));
-      }
-    });
-
-    verifySecurity(context, props);
-
-    return props;
-  }
-
   private static String propertyOrDefault(final String property, final String defaultToken, final String valueToSent) {
     return defaultToken.equals(property) ? valueToSent : property;
   }
@@ -185,7 +148,6 @@ public final class SamplerUtil {
     defaultParameters.addArgument(SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG, "<Keystore Password>");
     defaultParameters.addArgument(SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG, "<Truststore Location>");
     defaultParameters.addArgument(SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG, "<Truststore Password>");
-
     defaultParameters.addArgument(ConsumerConfig.CLIENT_ID_CONFIG, "");
     defaultParameters.addArgument(ConsumerConfig.SECURITY_PROVIDERS_CONFIG, "");
     defaultParameters.addArgument(SslConfigs.SSL_ENABLED_PROTOCOLS_CONFIG, SslConfigs.DEFAULT_SSL_ENABLED_PROTOCOLS);
@@ -205,208 +167,314 @@ public final class SamplerUtil {
     defaultParameters.addArgument(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, "3000");
     defaultParameters.addArgument(ConsumerConfig.RECONNECT_BACKOFF_MS_CONFIG, "50");
     defaultParameters.addArgument(ConsumerConfig.RECONNECT_BACKOFF_MAX_MS_CONFIG, "1000");
-
     return defaultParameters;
   }
 
-  public static void setupConsumerDeserializerProperties(final Properties props) {
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_DESERIALIZER_CLASS_PROPERTY))) {
-      props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_DESERIALIZER_CLASS_PROPERTY));
+  public static void populateKafkaClientProperties(final JavaSamplerContext context, final Properties props, final boolean producer) {
+    final Iterator<String> parameters = context.getParameterNamesIterator();
+    while (parameters.hasNext()) {
+      final String parameterName = parameters.next();
+      if (parameterName == null || NON_KAFKA_PARAMETERS.contains(parameterName)) {
+        continue;
+      }
+      final String propertyName = parameterName.startsWith("_") ? parameterName.substring(1) : parameterName;
+      final String value = context.getParameter(parameterName);
+      if (value == null || isPlaceholder(value)) {
+        continue;
+      }
+      if (propertyName.startsWith("ssl.") && !isSslEnabled(context)) {
+        continue;
+      }
+      if (propertyName.startsWith("sasl.") && !isSecurityEnabled(context)) {
+        continue;
+      }
+      if (SslConfigs.SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG.equals(parameterName)
+          && "<Ssl identification algorithm>".equals(value)) {
+        props.put(propertyName, SslConfigs.DEFAULT_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM);
+      } else if (!propertyName.isBlank()) {
+        props.put(propertyName, value);
+      }
+    }
+    if (isSslEnabled(context)) {
+      copyIfPresent(context, props, SslConfigs.SSL_KEY_PASSWORD_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_KEYSTORE_LOCATION_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG);
+    }
+    props.put(ProducerConfig.CLIENT_ID_CONFIG, Objects.toString(context.getParameter(ProducerConfig.CLIENT_ID_CONFIG), ""));
+    if (producer) {
+      props.putIfAbsent(ProducerConfig.ACKS_CONFIG, ProducerKeysHelper.ACKS_CONFIG_DEFAULT);
+    }
+    verifySecurity(context, props);
+  }
+
+  private static void copyIfPresent(final JavaSamplerContext context, final Properties props, final String key) {
+    final String value = context.getParameter(key);
+    if (value != null && !value.isBlank() && !isPlaceholder(value)) {
+      props.put(key, value);
+    }
+  }
+
+  private static boolean isPlaceholder(final String value) {
+    final String trimmed = value.trim();
+    return trimmed.startsWith("<") && trimmed.endsWith(">");
+  }
+
+  private static boolean isSslEnabled(final JavaSamplerContext context) {
+    return ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(context.getParameter(ProducerKeysHelper.SSL_ENABLED))
+        || Objects.toString(context.getParameter(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG), "").toUpperCase().contains("SSL");
+  }
+
+  private static boolean isSecurityEnabled(final JavaSamplerContext context) {
+    return isSslEnabled(context)
+        || ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(context.getParameter(ProducerKeysHelper.KERBEROS_ENABLED))
+        || ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(context.getParameter(ProducerKeysHelper.JAAS_ENABLED))
+        || Objects.toString(context.getParameter(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG), "").toUpperCase().contains("SASL");
+  }
+
+  public static void setupConsumerDeserializerProperties(final Properties props, final JavaSamplerContext context) {
+    if (Objects.nonNull(context.getJMeterVariables().get(PropsKeysHelper.KEY_DESERIALIZER_CLASS_PROPERTY))) {
+      props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, context.getJMeterVariables().get(PropsKeysHelper.KEY_DESERIALIZER_CLASS_PROPERTY));
     } else {
       props.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringDeserializer");
     }
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.VALUE_DESERIALIZER_CLASS_PROPERTY))) {
-      props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.VALUE_DESERIALIZER_CLASS_PROPERTY));
+    if (Objects.nonNull(context.getJMeterVariables().get(PropsKeysHelper.VALUE_DESERIALIZER_CLASS_PROPERTY))) {
+      props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, context.getJMeterVariables().get(PropsKeysHelper.VALUE_DESERIALIZER_CLASS_PROPERTY));
     } else {
       props.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, "org.apache.kafka.common.serialization.StringDeserializer");
     }
   }
 
-  public static void setupConsumerSchemaRegistryProperties(final Properties props) {
-    final Map<String, String> originals = new HashMap<>();
-    setupSchemaRegistryAuthenticationProperties(JavaSamplerContext.getJMeterVariables(), originals);
+  public static void setupConsumerSchemaRegistryProperties(final Properties props, final JavaSamplerContext context) {
+    final Map<String, String> originals = setupSchemaRegistryAuthenticationProperties(context.getJMeterVariables());
     props.putAll(originals);
 
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(ProducerKeysHelper.VALUE_NAME_STRATEGY))) {
-      props.put(ProducerKeysHelper.VALUE_NAME_STRATEGY, JavaSamplerContext.getJMeterVariables().get(ProducerKeysHelper.VALUE_NAME_STRATEGY));
+    if (Objects.nonNull(context.getJMeterVariables().get(ProducerKeysHelper.VALUE_NAME_STRATEGY))) {
+      props.put(ProducerKeysHelper.VALUE_NAME_STRATEGY, context.getJMeterVariables().get(ProducerKeysHelper.VALUE_NAME_STRATEGY));
     }
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(ProducerKeysHelper.KEY_NAME_STRATEGY))) {
-      props.put(ProducerKeysHelper.KEY_NAME_STRATEGY, JavaSamplerContext.getJMeterVariables().get(ProducerKeysHelper.KEY_NAME_STRATEGY));
+    if (Objects.nonNull(context.getJMeterVariables().get(ProducerKeysHelper.KEY_NAME_STRATEGY))) {
+      props.put(ProducerKeysHelper.KEY_NAME_STRATEGY, context.getJMeterVariables().get(ProducerKeysHelper.KEY_NAME_STRATEGY));
     }
   }
 
-  private static void setupSchemaRegistryAuthenticationProperties(final JMeterVariables context, final Map<String, String> props) {
-    if (Objects.nonNull(context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
-
-      final SchemaRegistryAdapter schemaRegistryManager = SchemaRegistryManagerFactory.getSchemaRegistry(context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME));
-      props.put(schemaRegistryManager.getSchemaRegistryUrlKey(), context.get(schemaRegistryManager.getSchemaRegistryUrlKey()));
-      props.put(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME, context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME));
-
-      if (ProducerKeysHelper.FLAG_YES.equals(context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG))) {
-        if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE.equals(context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY))) {
-          props.put(SchemaRegistryClientConfig.BASIC_AUTH_CREDENTIALS_SOURCE, context.get(SchemaRegistryClientConfig.BASIC_AUTH_CREDENTIALS_SOURCE));
-          props.put(SchemaRegistryClientConfig.USER_INFO_CONFIG, context.get(SchemaRegistryClientConfig.USER_INFO_CONFIG));
-        } else {
-          props.put(SchemaRegistryClientConfig.BEARER_AUTH_CREDENTIALS_SOURCE, context.get(SchemaRegistryClientConfig.BEARER_AUTH_CREDENTIALS_SOURCE));
-          props.put(SchemaRegistryClientConfig.BEARER_AUTH_TOKEN_CONFIG, context.get(SchemaRegistryClientConfig.BEARER_AUTH_TOKEN_CONFIG));
+  static Map<String, String> setupSchemaRegistryAuthenticationProperties(final JMeterVariables context) {
+    final Map<String, String> props = new HashMap<>();
+    if (Objects.nonNull(context) && Objects.nonNull(context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
+      final String registryName = context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME);
+      if (StringUtils.isNotBlank(registryName)) {
+        final SchemaRegistryAdapter schemaRegistryManager = SchemaRegistryManagerFactory.getSchemaRegistry(registryName);
+        final String urlKey = schemaRegistryManager.getSchemaRegistryUrlKey();
+        final String url = context.get(urlKey);
+        final String fallbackUrl = context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL);
+        if (StringUtils.isNotBlank(url)) {
+          props.put(urlKey, url);
+        } else if (StringUtils.isNotBlank(fallbackUrl)) {
+          props.put(urlKey, fallbackUrl);
         }
+        if (StringUtils.isNotBlank(fallbackUrl)) {
+          props.put(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL, fallbackUrl);
+        }
+        props.put(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME, registryName);
+
+        if (ProducerKeysHelper.FLAG_YES.equals(context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG))) {
+          final String authMethod = context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY);
+          if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE.equalsIgnoreCase(authMethod)) {
+            props.put(SchemaRegistryClientConfig.BASIC_AUTH_CREDENTIALS_SOURCE, "USER_INFO");
+            putIfNonBlank(props, SchemaRegistryClientConfig.USER_INFO_CONFIG, context.get(SchemaRegistryClientConfig.USER_INFO_CONFIG));
+          } else if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BEARER_TYPE.equalsIgnoreCase(authMethod)) {
+            props.put(SchemaRegistryClientConfig.BEARER_AUTH_CREDENTIALS_SOURCE, "STATIC_TOKEN");
+            putIfNonBlank(props, SchemaRegistryClientConfig.BEARER_AUTH_TOKEN_CONFIG, context.get(SchemaRegistryClientConfig.BEARER_AUTH_TOKEN_CONFIG));
+          }
+        }
+        copySslProperties(context, props);
       }
     }
+    return props;
   }
+
+  private static void copySslProperties(final JMeterVariables context, final Map<String, String> props) {
+    copyIfNonBlank(props, SslConfigs.SSL_KEYSTORE_LOCATION_CONFIG,
+                   firstNonBlank(context.get(SchemaRegistryKeyHelper.SSL_KEYSTORE_LOCATION_KEY),
+                                 context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_KEYSTORE_LOCATION_KEY)));
+    copyIfNonBlank(props, SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG,
+                   firstNonBlank(context.get(SchemaRegistryKeyHelper.SSL_KEYSTORE_PASSWORD_KEY),
+                                 context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_KEYSTORE_PASSWORD_KEY)));
+    copyIfNonBlank(props, SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG,
+                   firstNonBlank(context.get(SchemaRegistryKeyHelper.SSL_TRUSTSTORE_LOCATION_KEY),
+                                 context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_TRUSTSTORE_LOCATION_KEY)));
+    copyIfNonBlank(props, SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG,
+                   firstNonBlank(context.get(SchemaRegistryKeyHelper.SSL_TRUSTSTORE_PASSWORD_KEY),
+                                 context.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_SSL_TRUSTSTORE_PASSWORD_KEY)));
+  }
+
+  private static void putIfNonBlank(final Map<String, String> properties, final String key, final String value) {
+    if (StringUtils.isNotBlank(value)) {
+      properties.put(key, value);
+    }
+  }
+
+  public static String firstNonBlank(final String first, final String second) {
+    return StringUtils.isNotBlank(first) ? first : second;
+  }
+
+  public static void copyIfNonBlank(final Map<String, String> properties, final String key, final String value) {
+    if (StringUtils.isNotBlank(value) && !isPlaceholder(value)) {
+      properties.put(key, value);
+    }
+  }
+
 
   public static Properties setupCommonConsumerProperties(final JavaSamplerContext context) {
     final Properties props = new Properties();
-    props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, context.getParameter(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG));
+    copyOptionalParameter(context, props, ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG);
 
-    setupConsumerDeserializerProperties(props);
-    setupConsumerSchemaRegistryProperties(props);
+    setupConsumerDeserializerProperties(props, context);
+    setupConsumerSchemaRegistryProperties(props, context);
 
-    props.put(ConsumerConfig.SEND_BUFFER_CONFIG, context.getParameter(ConsumerConfig.SEND_BUFFER_CONFIG));
-    props.put(ConsumerConfig.RECEIVE_BUFFER_CONFIG, context.getParameter(ConsumerConfig.RECEIVE_BUFFER_CONFIG));
-    props.put(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG, context.getParameter(CommonClientConfigs.SECURITY_PROTOCOL_CONFIG));
-    props.put(ProducerKeysHelper.SASL_MECHANISM, context.getParameter(ProducerKeysHelper.SASL_MECHANISM));
+    populateKafkaClientProperties(context, props, false);
+    copyOptionalParameter(context, props, ProducerKeysHelper.KAFKA_TOPIC_CONFIG);
+    props.put(ConsumerConfig.GROUP_ID_CONFIG, Objects.toString(context.getParameter(ConsumerConfig.GROUP_ID_CONFIG), "anonymous"));
 
-    props.put(ProducerKeysHelper.KAFKA_TOPIC_CONFIG, context.getParameter(ProducerKeysHelper.KAFKA_TOPIC_CONFIG));
-    props.put(CommonClientConfigs.GROUP_ID_CONFIG, context.getParameter(CommonClientConfigs.GROUP_ID_CONFIG));
+    putVariableIfPresent(context, props, PropsKeysHelper.VALUE_SCHEMA);
+    putVariableIfPresent(context, props, PropsKeysHelper.KEY_SCHEMA);
+    putVariableIfPresent(context, props, SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL);
 
-    props.put(CommonClientConfigs.CLIENT_ID_CONFIG, context.getParameter(CommonClientConfigs.CLIENT_ID_CONFIG));
-
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.VALUE_SCHEMA))) {
-      props.put(PropsKeysHelper.VALUE_SCHEMA, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.VALUE_SCHEMA));
-    }
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_SCHEMA))) {
-      props.put(PropsKeysHelper.KEY_SCHEMA, JavaSamplerContext.getJMeterVariables().get(PropsKeysHelper.KEY_SCHEMA));
-    }
-    if (Objects.nonNull(JavaSamplerContext.getJMeterVariables().get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL))) {
-      props.put(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL, JavaSamplerContext.getJMeterVariables().get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_URL));
-    }
-
-    props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, context.getParameter(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG));
-    props.put(PropsKeysHelper.TIMEOUT_MILLIS, context.getParameter(PropsKeysHelper.TIMEOUT_MILLIS));
-
-    props.put(ConsumerConfig.FETCH_MIN_BYTES_CONFIG, context.getParameter(ConsumerConfig.FETCH_MIN_BYTES_CONFIG));
-    props.put(ConsumerConfig.FETCH_MAX_BYTES_CONFIG, context.getParameter(ConsumerConfig.FETCH_MAX_BYTES_CONFIG));
-    props.put(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG, context.getParameter(ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG));
-    props.put(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, context.getParameter(ConsumerConfig.MAX_POLL_RECORDS_CONFIG));
-    props.put(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG, context.getParameter(ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG));
-    props.put(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG, context.getParameter(ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG));
-    props.put(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG, context.getParameter(ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG));
-    props.put(ConsumerConfig.RECONNECT_BACKOFF_MS_CONFIG, context.getParameter(ConsumerConfig.RECONNECT_BACKOFF_MS_CONFIG));
-    props.put(ConsumerConfig.RECONNECT_BACKOFF_MAX_MS_CONFIG, context.getParameter(ConsumerConfig.RECONNECT_BACKOFF_MAX_MS_CONFIG));
-
-    final Iterator<String> parameters = context.getParameterNamesIterator();
-    parameters.forEachRemaining(parameter -> {
-      if (parameter.startsWith("_")) {
-        props.put(parameter.substring(1), context.getParameter(parameter));
-      }
-    });
-
-    verifySecurity(context, props);
+    final String timeout = context.getParameter(PropsKeysHelper.TIMEOUT_MILLIS);
+    props.put(PropsKeysHelper.TIMEOUT_MILLIS, StringUtils.isBlank(timeout) ? "5000" : timeout);
+    props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, Objects.toString(context.getParameter(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG), "earliest"));
+    copyOptionalParameter(context, props, ConsumerConfig.SEND_BUFFER_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.RECEIVE_BUFFER_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.FETCH_MIN_BYTES_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.FETCH_MAX_BYTES_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.FETCH_MAX_WAIT_MS_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.MAX_POLL_RECORDS_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.SESSION_TIMEOUT_MS_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.HEARTBEAT_INTERVAL_MS_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.RECONNECT_BACKOFF_MS_CONFIG);
+    copyOptionalParameter(context, props, ConsumerConfig.RECONNECT_BACKOFF_MAX_MS_CONFIG);
 
     return props;
   }
 
+  private static void putVariableIfPresent(final JavaSamplerContext context, final Properties props, final String variable) {
+    if (Objects.nonNull(context.getJMeterVariables().get(variable))) {
+      props.put(variable, context.getJMeterVariables().get(variable));
+    }
+  }
+
+  private static void copyOptionalParameter(final JavaSamplerContext context, final Properties props, final String key) {
+    final String value = context.getParameter(key);
+    if (StringUtils.isNotBlank(value)) {
+      props.put(key, value);
+    }
+  }
+
   private static void verifySecurity(final JavaSamplerContext context, final Properties props) {
     if (ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(context.getParameter(ProducerKeysHelper.SSL_ENABLED))) {
-
-      props.put(SslConfigs.SSL_KEY_PASSWORD_CONFIG, context.getParameter(SslConfigs.SSL_KEY_PASSWORD_CONFIG));
-      props.put(SslConfigs.SSL_KEYSTORE_LOCATION_CONFIG, context.getParameter(SslConfigs.SSL_KEYSTORE_LOCATION_CONFIG));
-      props.put(SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG, context.getParameter(SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG));
-      props.put(SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG, context.getParameter(SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG));
-      props.put(SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG, context.getParameter(SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG));
+      copyIfPresent(context, props, SslConfigs.SSL_KEY_PASSWORD_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_KEYSTORE_LOCATION_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_KEYSTORE_PASSWORD_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_TRUSTSTORE_LOCATION_CONFIG);
+      copyIfPresent(context, props, SslConfigs.SSL_TRUSTSTORE_PASSWORD_CONFIG);
     }
 
     if (ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(context.getParameter(ProducerKeysHelper.KERBEROS_ENABLED))) {
-      System.setProperty(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG, context.getParameter(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG));
-      System.setProperty(ProducerKeysHelper.JAVA_SEC_KRB5_CONFIG, context.getParameter(ProducerKeysHelper.JAVA_SEC_KRB5_CONFIG));
+      final String loginConfig = context.getParameter(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG);
+      final String krb5Config = context.getParameter(ProducerKeysHelper.JAVA_SEC_KRB5_CONFIG);
+      if (StringUtils.isNotBlank(loginConfig) && !isPlaceholder(loginConfig)) {
+        System.setProperty(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG, loginConfig);
+      }
+      if (StringUtils.isNotBlank(krb5Config) && !isPlaceholder(krb5Config)) {
+        System.setProperty(ProducerKeysHelper.JAVA_SEC_KRB5_CONFIG, krb5Config);
+      }
       props.put(ProducerKeysHelper.SASL_KERBEROS_SERVICE_NAME, context.getParameter(ProducerKeysHelper.SASL_KERBEROS_SERVICE_NAME));
     }
 
     if (ProducerKeysHelper.FLAG_YES.equalsIgnoreCase(context.getParameter(ProducerKeysHelper.JAAS_ENABLED))) {
-      if (StringUtils.contains(context.getParameter(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG), File.separatorChar)) {
-        System.setProperty(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG, context.getParameter(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG));
-      } else {
-        props.put(SaslConfigs.SASL_JAAS_CONFIG, context.getParameter(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG));
+      final String jaasConfig = context.getParameter(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG);
+      if (StringUtils.isNotBlank(jaasConfig) && !isPlaceholder(jaasConfig)) {
+        if (looksLikeInlineJaasConfig(jaasConfig)) {
+          props.put(SaslConfigs.SASL_JAAS_CONFIG, jaasConfig);
+        } else {
+          System.setProperty(ProducerKeysHelper.JAVA_SEC_AUTH_LOGIN_CONFIG, jaasConfig);
+        }
       }
     }
 
-    props.put(ProducerConfig.CLIENT_ID_CONFIG, context.getParameter(ProducerConfig.CLIENT_ID_CONFIG));
-
-    props.put(SslConfigs.SSL_ENABLED_PROTOCOLS_CONFIG, context.getParameter(SslConfigs.SSL_ENABLED_PROTOCOLS_CONFIG));
-
-    props.put(SslConfigs.SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG,
-              propertyOrDefault(context.getParameter(SslConfigs.SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG), ProducerKeysHelper.DEFAULT_SSL_ENDPOINT_IDENTIFICATION_ALGORITHM,
-                                ""));
-
-    props.put(SslConfigs.SSL_KEYMANAGER_ALGORITHM_CONFIG, context.getParameter(SslConfigs.SSL_KEYMANAGER_ALGORITHM_CONFIG));
-    props.put(SslConfigs.SSL_KEYSTORE_TYPE_CONFIG, context.getParameter(SslConfigs.SSL_KEYSTORE_TYPE_CONFIG));
-    props.put(SslConfigs.SSL_PROTOCOL_CONFIG, context.getParameter(SslConfigs.SSL_PROTOCOL_CONFIG));
-
-    if (!StringUtils.isBlank(context.getParameter(ProducerConfig.SECURITY_PROVIDERS_CONFIG).trim())) {
-      props.put(ProducerConfig.SECURITY_PROVIDERS_CONFIG, context.getParameter(ProducerConfig.SECURITY_PROVIDERS_CONFIG));
+    final String endpointAlgorithm = context.getParameter(SslConfigs.SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG);
+    if (StringUtils.isNotBlank(endpointAlgorithm) && !isPlaceholder(endpointAlgorithm)) {
+      props.put(SslConfigs.SSL_ENDPOINT_IDENTIFICATION_ALGORITHM_CONFIG, endpointAlgorithm);
     }
 
-    if (!StringUtils.isBlank(context.getParameter(SslConfigs.SSL_PROVIDER_CONFIG).trim())) {
-      props.put(SslConfigs.SSL_PROVIDER_CONFIG, context.getParameter(SslConfigs.SSL_PROVIDER_CONFIG));
+    final String providers = context.getParameter(ProducerConfig.SECURITY_PROVIDERS_CONFIG);
+    if (StringUtils.isNotBlank(providers)) {
+      props.put(ProducerConfig.SECURITY_PROVIDERS_CONFIG, providers);
     }
+    final String sslProvider = context.getParameter(SslConfigs.SSL_PROVIDER_CONFIG);
+    if (StringUtils.isNotBlank(sslProvider)) {
+      props.put(SslConfigs.SSL_PROVIDER_CONFIG, sslProvider);
+    }
+    final String sslProtocol = context.getParameter(SslConfigs.SSL_PROTOCOL_CONFIG);
+    if (StringUtils.isNotBlank(sslProtocol)) {
+      props.put(SslConfigs.SSL_PROTOCOL_CONFIG, sslProtocol);
+    }
+    final String keyManagerAlgorithm = context.getParameter(SslConfigs.SSL_KEYMANAGER_ALGORITHM_CONFIG);
+    if (StringUtils.isNotBlank(keyManagerAlgorithm)) {
+      props.put(SslConfigs.SSL_KEYMANAGER_ALGORITHM_CONFIG, keyManagerAlgorithm);
+    }
+    final String keystoreType = context.getParameter(SslConfigs.SSL_KEYSTORE_TYPE_CONFIG);
+    if (StringUtils.isNotBlank(keystoreType)) {
+      props.put(SslConfigs.SSL_KEYSTORE_TYPE_CONFIG, keystoreType);
+    }
+    final String enabledProtocols = context.getParameter(SslConfigs.SSL_ENABLED_PROTOCOLS_CONFIG);
+    if (StringUtils.isNotBlank(enabledProtocols)) {
+      props.put(SslConfigs.SSL_ENABLED_PROTOCOLS_CONFIG, enabledProtocols);
+    }
+  }
+
+  private static boolean looksLikeInlineJaasConfig(final String value) {
+    final String trimmed = value.trim();
+    return trimmed.contains("=") || trimmed.contains(";") || trimmed.toLowerCase().contains("login");
   }
 
   public static BaseLoadGenerator configureValueGenerator(final Properties props) {
     final JMeterVariables jMeterVariables = JMeterContextService.getContext().getVariables();
     final BaseLoadGenerator generator;
 
-    final String valueNameStrategy = jMeterVariables.get(ProducerKeysHelper.VALUE_NAME_STRATEGY);
+    configureNameStrategy(props, jMeterVariables, ProducerKeysHelper.VALUE_NAME_STRATEGY, true);
 
-    if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_APICURIO.equalsIgnoreCase(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
-      props.put(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, Objects.nonNull(valueNameStrategy) ? valueNameStrategy : ProducerKeysHelper.TOPIC_NAME_STRATEGY_APICURIO);
-    } else if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_CONFLUENT.equalsIgnoreCase(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
-      props.put(ProducerKeysHelper.VALUE_NAME_STRATEGY, Objects.nonNull(valueNameStrategy) ? valueNameStrategy : ProducerKeysHelper.TOPIC_NAME_STRATEGY_CONFLUENT);
-    }
-
-    if (ObjectUtils.isNotEmpty(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA_TYPE))) {
-      generator = getBaseLoadGenerator(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA_TYPE));
+    final String schemaType = firstNonBlank(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA_TYPE), props.getProperty(PropsKeysHelper.VALUE_SCHEMA_TYPE));
+    final String schemaDefinition = firstNonBlank(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA), props.getProperty(PropsKeysHelper.VALUE_SCHEMA));
+    final String resolvedSchemaType = StringUtils.isNotBlank(schemaType) ? schemaType : detectSchemaType(schemaDefinition);
+    if (StringUtils.isNotBlank(resolvedSchemaType)) {
+      generator = getBaseLoadGenerator(resolvedSchemaType);
     } else {
-      throw new KLoadGenException("Unsupported Serializer");
+      throw new KLoadGenException("Unsupported schema type: value schema type is empty. Supported types: AVRO, JSON, PROTOBUF, noSchema");
     }
 
     if (generator.getClass().equals(PlainTextLoadGenerator.class)) {
       final List<FieldValueMapping> list = new ArrayList<>();
-      list.add(FieldValueMapping.builder().fieldName(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES)).build());
+      list.add(FieldValueMapping.builder().fieldName(Objects.toString(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES), "value")).build());
       props.put(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES, list);
     }
 
-    props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG,
-              Objects.requireNonNullElse(jMeterVariables.get(PropsKeysHelper.VALUE_SERIALIZER_CLASS_PROPERTY), ProducerKeysHelper.VALUE_SERIALIZER_CLASS_CONFIG_DEFAULT));
+    final String serializer = firstNonBlank(jMeterVariables.get(PropsKeysHelper.VALUE_SERIALIZER_CLASS_PROPERTY),
+                                            firstNonBlank(props.getProperty(PropsKeysHelper.VALUE_SERIALIZER_CLASS_PROPERTY), defaultSerializerFor(resolvedSchemaType, false)));
+    props.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, serializer);
 
-    if (Objects.nonNull(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
-      final Map<String, String> originals = new HashMap<>();
-      setupSchemaRegistryAuthenticationProperties(jMeterVariables, originals);
-
+    if (StringUtils.isNotBlank(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
+      final Map<String, String> originals = setupSchemaRegistryAuthenticationProperties(jMeterVariables);
       props.putAll(originals);
-
-      try {
-        generator.setUpGenerator(originals, jMeterVariables.get(PropsKeysHelper.VALUE_SUBJECT_NAME),
-                                 (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
-      } catch (final KLoadGenException exc) {
-        if (Objects.nonNull(props.get(SchemaRegistryKeyHelper.ENABLE_AUTO_SCHEMA_REGISTRATION_CONFIG))) {
-          generator.setUpGenerator(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA), (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
-        } else {
-          throw exc;
-        }
-      }
+      prepareStrategyProperties(props, originals, jMeterVariables, ProducerKeysHelper.VALUE_NAME_STRATEGY);
+      generator.setUpGenerator(originals, jMeterVariables.get(PropsKeysHelper.VALUE_SUBJECT_NAME), getFieldValueMappings(jMeterVariables, PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
     } else {
-      try {
-        final String schema;
-        if (ObjectUtils.isEmpty(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA))) {
-          schema = props.getProperty(PropsKeysHelper.VALUE_SCHEMA);
-        } else {
-          schema = jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA);
-        }
-        generator.setUpGenerator(schema, (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
-        generator.setUpGenerator(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA), (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
-      } catch (final SchemaParseException exc) {
-        generator.setUpGenerator(jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA), (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
+      final String schema = jMeterVariables.get(PropsKeysHelper.VALUE_SCHEMA);
+      if (StringUtils.isBlank(schema)) {
+        throw new KLoadGenException("No schema definition found for value generator");
       }
+      generator.setUpGenerator(schema, getFieldValueMappings(jMeterVariables, PropsKeysHelper.VALUE_SCHEMA_PROPERTIES));
     }
 
     return generator;
@@ -416,67 +484,127 @@ public final class SamplerUtil {
     final JMeterVariables jMeterVariables = JMeterContextService.getContext().getVariables();
     final BaseLoadGenerator generator;
 
-    final String keyNameStrategy = ProducerKeysHelper.KEY_NAME_STRATEGY;
-    final String keyNameStrategyValue = jMeterVariables.get(keyNameStrategy);
-    if (Objects.isNull(keyNameStrategyValue)) {
-      final String schemaRegistryNameValue = jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME);
-      if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_APICURIO.equalsIgnoreCase(schemaRegistryNameValue)) {
-        props.put(keyNameStrategy, ProducerKeysHelper.TOPIC_NAME_STRATEGY_APICURIO);
-      } else if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_CONFLUENT.equalsIgnoreCase(schemaRegistryNameValue)) {
-        props.put(keyNameStrategy, ProducerKeysHelper.TOPIC_NAME_STRATEGY_CONFLUENT);
-      }
+    configureNameStrategy(props, jMeterVariables, ProducerKeysHelper.KEY_NAME_STRATEGY, false);
+
+    final String schemaType = firstNonBlank(jMeterVariables.get(PropsKeysHelper.KEY_SCHEMA_TYPE), props.getProperty(PropsKeysHelper.KEY_SCHEMA_TYPE));
+    final String schemaDefinition = firstNonBlank(jMeterVariables.get(PropsKeysHelper.KEY_SCHEMA), props.getProperty(PropsKeysHelper.KEY_SCHEMA));
+    final String resolvedSchemaType = StringUtils.isNotBlank(schemaType) ? schemaType : detectSchemaType(schemaDefinition);
+    if (StringUtils.isNotBlank(resolvedSchemaType)) {
+      generator = getBaseLoadGenerator(resolvedSchemaType);
     } else {
-      props.put(keyNameStrategy, keyNameStrategyValue);
+      throw new KLoadGenException("Unsupported schema type: key schema type is empty. Supported types: AVRO, JSON, PROTOBUF");
     }
 
-    if (ObjectUtils.isNotEmpty(jMeterVariables.get(PropsKeysHelper.KEY_SCHEMA_TYPE))) {
-      generator = getBaseLoadGenerator(jMeterVariables.get(PropsKeysHelper.KEY_SCHEMA_TYPE));
-    } else {
-      throw new KLoadGenException("Unsupported Serializer");
-    }
+    final String serializer = firstNonBlank(jMeterVariables.get(PropsKeysHelper.KEY_SERIALIZER_CLASS_PROPERTY),
+                                            firstNonBlank(props.getProperty(PropsKeysHelper.KEY_SERIALIZER_CLASS_PROPERTY), defaultSerializerFor(resolvedSchemaType, true)));
+    props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, serializer);
 
-    props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG,
-              Objects.requireNonNullElse(jMeterVariables.get(PropsKeysHelper.VALUE_SERIALIZER_CLASS_PROPERTY), ProducerKeysHelper.KEY_SERIALIZER_CLASS_CONFIG_DEFAULT));
-
-    if (Objects.nonNull(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
-      final Map<String, String> originals = new HashMap<>();
-      final SchemaRegistryAdapter schemaRegistryManager = SchemaRegistryManagerFactory.getSchemaRegistry(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME));
-      originals.put(schemaRegistryManager.getSchemaRegistryUrlKey(), jMeterVariables.get(schemaRegistryManager.getSchemaRegistryUrlKey()));
-
-      if (ProducerKeysHelper.FLAG_YES.equals(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_FLAG))) {
-        if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_BASIC_TYPE.equals(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_AUTH_KEY))) {
-          originals.put(SchemaRegistryClientConfig.BASIC_AUTH_CREDENTIALS_SOURCE, jMeterVariables.get(SchemaRegistryClientConfig.BASIC_AUTH_CREDENTIALS_SOURCE));
-          originals.put(SchemaRegistryClientConfig.USER_INFO_CONFIG, jMeterVariables.get(SchemaRegistryClientConfig.USER_INFO_CONFIG));
-        } else {
-          originals.put(SchemaRegistryClientConfig.BEARER_AUTH_CREDENTIALS_SOURCE, jMeterVariables.get(SchemaRegistryClientConfig.BEARER_AUTH_CREDENTIALS_SOURCE));
-          originals.put(SchemaRegistryClientConfig.BEARER_AUTH_TOKEN_CONFIG, jMeterVariables.get(SchemaRegistryClientConfig.BEARER_AUTH_TOKEN_CONFIG));
-        }
-      }
-
+    if (StringUtils.isNotBlank(jMeterVariables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME))) {
+      final Map<String, String> originals = setupSchemaRegistryAuthenticationProperties(jMeterVariables);
       props.putAll(originals);
-
-      generator.setUpGenerator(originals, jMeterVariables.get(PropsKeysHelper.KEY_SUBJECT_NAME),
-                               (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.KEY_SCHEMA_PROPERTIES));
+      prepareStrategyProperties(props, originals, jMeterVariables, ProducerKeysHelper.KEY_NAME_STRATEGY);
+      generator.setUpGenerator(originals, jMeterVariables.get(PropsKeysHelper.KEY_SUBJECT_NAME), getFieldValueMappings(jMeterVariables, PropsKeysHelper.KEY_SCHEMA_PROPERTIES));
     } else {
-      generator.setUpGenerator(jMeterVariables.get(PropsKeysHelper.KEY_SCHEMA), (List<FieldValueMapping>) jMeterVariables.getObject(PropsKeysHelper.KEY_SCHEMA_PROPERTIES));
+      final String schema = jMeterVariables.get(PropsKeysHelper.KEY_SCHEMA);
+      if (StringUtils.isBlank(schema)) {
+        throw new KLoadGenException("No schema definition found for key generator");
+      }
+      generator.setUpGenerator(schema, getFieldValueMappings(jMeterVariables, PropsKeysHelper.KEY_SCHEMA_PROPERTIES));
     }
 
     return generator;
   }
 
-  @NotNull
+  private static void configureNameStrategy(
+      final Properties props, final JMeterVariables variables, final String strategyProperty, final boolean valueStrategy) {
+    final String schemaRegistryName = variables.get(SchemaRegistryKeyHelper.SCHEMA_REGISTRY_NAME);
+    final String configuredStrategy = variables.get(strategyProperty);
+    if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_APICURIO.equalsIgnoreCase(schemaRegistryName)) {
+      final String strategy = StringUtils.isNotBlank(configuredStrategy) ? configuredStrategy : ProducerKeysHelper.TOPIC_NAME_STRATEGY_APICURIO;
+      props.put(SchemaResolverConfig.ARTIFACT_RESOLVER_STRATEGY, strategy);
+      props.put(valueStrategy ? ProducerKeysHelper.VALUE_NAME_STRATEGY : ProducerKeysHelper.KEY_NAME_STRATEGY, strategy);
+    } else if (SchemaRegistryKeyHelper.SCHEMA_REGISTRY_CONFLUENT.equalsIgnoreCase(schemaRegistryName)) {
+      final String strategy = StringUtils.isNotBlank(configuredStrategy) ? configuredStrategy : ProducerKeysHelper.TOPIC_NAME_STRATEGY_CONFLUENT;
+      props.put(valueStrategy ? ProducerKeysHelper.VALUE_NAME_STRATEGY : ProducerKeysHelper.KEY_NAME_STRATEGY, strategy);
+    } else if (StringUtils.isNotBlank(configuredStrategy)) {
+      props.put(strategyProperty, configuredStrategy);
+    }
+  }
+
+  private static void prepareStrategyProperties(
+      final Properties props, final Map<String, String> originals, final JMeterVariables variables, final String strategyProperty) {
+    final String configuredStrategy = variables.get(strategyProperty);
+    final String valueStrategy = props.getProperty(ProducerKeysHelper.VALUE_NAME_STRATEGY);
+    final String keyStrategy = props.getProperty(ProducerKeysHelper.KEY_NAME_STRATEGY);
+    if (StringUtils.isNotBlank(valueStrategy) && !originals.containsKey(ProducerKeysHelper.VALUE_NAME_STRATEGY)) {
+      originals.put(ProducerKeysHelper.VALUE_NAME_STRATEGY, valueStrategy);
+    }
+    if (StringUtils.isNotBlank(keyStrategy) && !originals.containsKey(ProducerKeysHelper.KEY_NAME_STRATEGY)) {
+      originals.put(ProducerKeysHelper.KEY_NAME_STRATEGY, keyStrategy);
+    }
+    if (StringUtils.isNotBlank(configuredStrategy)) {
+      originals.put(strategyProperty, configuredStrategy);
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<FieldValueMapping> getFieldValueMappings(final JMeterVariables variables, final String property) {
+    final Object value = variables.getObject(property);
+    if (value instanceof List<?>) {
+      return (List<FieldValueMapping>) value;
+    }
+    return Collections.emptyList();
+  }
+
+  private static String defaultSerializerFor(final String schemaType, final boolean key) {
+    final String normalized = schemaType.toLowerCase();
+    if (JSON_TYPE_SET.contains(normalized)) {
+      return GenericJsonRecordSerializer.class.getName();
+    }
+    if ("protobuf".equals(normalized)) {
+      return ProtobufSerializer.class.getName();
+    }
+    if ("noschema".equals(normalized)) {
+      return org.apache.kafka.common.serialization.StringSerializer.class.getName();
+    }
+    return key ? AvroSerializer.class.getName() : GenericAvroRecordSerializer.class.getName();
+  }
+
+  private static String detectSchemaType(final String schema) {
+    if (StringUtils.isBlank(schema)) {
+      return null;
+    }
+    final String trimmed = schema.trim();
+    if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+      if (trimmed.contains("\"$schema\"") || trimmed.contains("\"properties\"") || trimmed.contains("\"definitions\"")
+          || trimmed.contains("\"$defs\"") || trimmed.contains("\"additionalProperties\"")) {
+        return SchemaTypeEnum.JSON.name();
+      }
+      if (trimmed.contains("\"type\"") && (trimmed.contains("\"record\"") || trimmed.contains("\"enum\"") || trimmed.contains("\"fields\"")
+          || trimmed.contains("\"namespace\""))) {
+        return SchemaTypeEnum.AVRO.name();
+      }
+      return SchemaTypeEnum.JSON.name();
+    }
+    if (trimmed.contains("syntax") || trimmed.contains("message ") || trimmed.contains("package ")) {
+      return SchemaTypeEnum.PROTOBUF.name();
+    }
+    return null;
+  }
+
   private static BaseLoadGenerator getBaseLoadGenerator(final String schemaType) {
+    final String normalized = schemaType.trim().toLowerCase();
     final BaseLoadGenerator generator;
-    if (JSON_TYPE_SET.contains(schemaType.toLowerCase())) {
+    if (JSON_TYPE_SET.contains(normalized)) {
       generator = new JsonSRLoadGenerator();
-    } else if ("avro".equalsIgnoreCase(schemaType)) {
+    } else if ("avro".equals(normalized)) {
       generator = new AvroSRLoadGenerator();
-    } else if ("protobuf".equalsIgnoreCase(schemaType)) {
+    } else if ("protobuf".equals(normalized)) {
       generator = new ProtobufLoadGenerator();
-    } else if ("noSchema".equalsIgnoreCase(schemaType)) {
+    } else if ("noschema".equals(normalized)) {
       generator = new PlainTextLoadGenerator();
     } else {
-      throw new KLoadGenException("Unsupported Serializer");
+      throw new KLoadGenException("Unsupported schema type: " + schemaType + ". Supported types: AVRO, JSON, PROTOBUF, noSchema");
     }
     return generator;
   }
@@ -484,11 +612,63 @@ public final class SamplerUtil {
   public static List<String> populateHeaders(final List<HeaderMapping> kafkaHeaders, final ProducerRecord<Object, Object> producerRecord) {
     final List<String> headersSB = new ArrayList<>();
     for (final HeaderMapping kafkaHeader : kafkaHeaders) {
-      final String headerValue = STATELESS_GENERATOR_TOOL.generateObject(kafkaHeader.getHeaderName(), kafkaHeader.getHeaderValue(), 10, Collections.emptyList()).toString();
-      headersSB.add(kafkaHeader.getHeaderName().concat(":").concat(headerValue));
+      final String resolvedValue = JMeterHelper.checkPropertyOrVariable(kafkaHeader.getHeaderValue());
+      final String headerValue = StringUtils.isBlank(resolvedValue) ? ThreadLocalRandomString.generate(10) : resolvedValue;
+      headersSB.add(kafkaHeader.getHeaderName() + ":" + headerValue);
       producerRecord.headers().add(kafkaHeader.getHeaderName(), headerValue.getBytes(StandardCharsets.UTF_8));
     }
     return headersSB;
   }
 
+  public static String normalizeKeyType(final String keyType) {
+    if (StringUtils.isBlank(keyType)) {
+      return PropsKeysHelper.MSG_KEY_TYPE;
+    }
+    final String normalized = keyType.trim().toLowerCase();
+    return KEY_TYPE_ALIASES.getOrDefault(normalized, normalized);
+  }
+
+  public static String inferKeyTypeFromSerializer(final String serializerClass, final String configuredType) {
+    final String normalized = normalizeKeyType(configuredType);
+    if (StringUtils.isNotBlank(configuredType)) {
+      final String raw = configuredType.trim().toLowerCase();
+      final boolean explicitKnown = !raw.equals("string") && !raw.equals("str");
+      if (explicitKnown) {
+        return normalized;
+      }
+    }
+    if (serializerClass != null) {
+      if (serializerClass.endsWith("IntegerSerializer")) {
+        return "int";
+      }
+      if (serializerClass.endsWith("LongSerializer")) {
+        return "long";
+      }
+      if (serializerClass.endsWith("ShortSerializer")) {
+        return "short";
+      }
+      if (serializerClass.endsWith("DoubleSerializer")) {
+        return "double";
+      }
+      if (serializerClass.endsWith("FloatSerializer")) {
+        return "float";
+      }
+      if (serializerClass.endsWith("BooleanSerializer")) {
+        return "boolean";
+      }
+      if (serializerClass.endsWith("ByteArraySerializer") || serializerClass.endsWith("BytesSerializer")) {
+        return "bytes";
+      }
+    }
+    return normalized;
+  }
+
+  private static final class ThreadLocalRandomString {
+    private ThreadLocalRandomString() {
+    }
+
+    static String generate(final int length) {
+      return org.apache.commons.lang3.RandomStringUtils.randomAlphabetic(length);
+    }
+  }
 }

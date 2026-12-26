@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import com.sngular.kloadgen.common.SchemaTypeEnum;
 import com.sngular.kloadgen.exception.KLoadGenException;
@@ -49,7 +48,13 @@ public final class JsonSRLoadGenerator implements SRLoadGenerator, BaseLoadGener
   }
 
   public void setUpGenerator(final String schema, final List<FieldValueMapping> fieldExprMappings) {
+    if (org.apache.commons.lang3.StringUtils.isBlank(schema)) {
+      throw new KLoadGenException("JSON schema definition is empty");
+    }
     final var parsedSchema = new JsonSchemaProvider().parseSchema(schema, Collections.emptyList(), true);
+    if (parsedSchema.isEmpty()) {
+      throw new KLoadGenException("Could not parse JSON schema definition");
+    }
     metadata =
         parsedSchema.map(parsSchema -> Pair.of(new BaseSchemaMetadata(ConfluentSchemaMetadata.parse(new SchemaMetadata(1, 1, SchemaTypeEnum.JSON.name(), Collections.emptyList(),
                                                                                                                        schema))),
@@ -57,23 +62,13 @@ public final class JsonSRLoadGenerator implements SRLoadGenerator, BaseLoadGener
     this.jsonSchemaProcessor.processSchema(SchemaTypeEnum.JSON, null, null, fieldExprMappings);
   }
 
-  @Override
-  public void setUpGenerator(final List<FieldValueMapping> fieldExprMappings) {
-
-    this.jsonSchemaProcessor.processSchema(SchemaTypeEnum.JSON, null, null, fieldExprMappings);
-  }
-
   public EnrichedRecord nextMessage() {
-    final EnrichedRecord.EnrichedRecordBuilder builder = EnrichedRecord.builder();
-
-    if (Objects.nonNull(metadata)) {
-      builder.schemaMetadata(
-          metadata.getLeft().getSchemaMetadataAdapter()
-      );
+    if (metadata == null) {
+      throw new KLoadGenException("JSON schema metadata is not initialized");
     }
-    builder.genericRecord(jsonSchemaProcessor.next()).build();
-
-    return builder.build();
+    return EnrichedRecord.builder().schemaMetadata(
+        metadata.getLeft().getSchemaMetadataAdapter()
+    ).genericRecord(jsonSchemaProcessor.next()).build();
   }
 
 }

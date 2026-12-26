@@ -44,6 +44,9 @@ public final class AvroSRLoadGenerator implements SRLoadGenerator, BaseLoadGener
   }
 
   public void setUpGenerator(final String schema, final List<FieldValueMapping> fieldExprMappings) {
+    if (org.apache.commons.lang3.StringUtils.isBlank(schema)) {
+      throw new KLoadGenException("Avro schema definition is empty");
+    }
     final Schema.Parser parser = new Schema.Parser();
     this.avroSchemaProcessor.processSchema(SchemaTypeEnum.AVRO, parser.parse(schema),
                                            new BaseSchemaMetadata<>(ConfluentSchemaMetadata.parse(new SchemaMetadata(1, 1,

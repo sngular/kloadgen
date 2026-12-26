@@ -93,11 +93,14 @@ public class RandomArray {
       final String fieldType, final Integer valueLength, final List<String> fieldValueList, final Integer arraySize, final Integer innerArraySize,
       final Map<ConstraintTypeEnum, String> constraints) {
 
-    final int size = arraySize == 0 ? RandomUtils.nextInt(1, 5) : arraySize;
+    final int size = arraySize == null || arraySize == 0 ? RandomUtils.nextInt(1, 5) : arraySize;
     final List<Object> array = new ArrayList<>(size);
 
     for (int i = 0; i < size; i++) {
-      array.add(generateArray(fieldType, valueLength, fieldValueList, innerArraySize, constraints));
+      final List<String> innerValues = fieldValueList == null || fieldValueList.isEmpty()
+          ? Collections.emptyList()
+          : fieldValueList.subList(i % fieldValueList.size(), fieldValueList.size());
+      array.add(generateArray(fieldType, valueLength, innerValues, innerArraySize, constraints));
     }
     return array;
   }
@@ -105,11 +108,20 @@ public class RandomArray {
   private List<Object> generate(
       final String type, final Integer arraySize, final Integer valueLength, final List<String> fieldValueList,
       final Map<ConstraintTypeEnum, String> constraints) {
-    final int size = arraySize == 0 ? RandomUtils.nextInt(1, 5) : arraySize;
+    final int size = arraySize == null || arraySize == 0 ? RandomUtils.nextInt(1, 5) : arraySize;
     final List<Object> array = new ArrayList<>(size);
 
     for (int i = 0; i < size; i++) {
-      array.add(randomObject.generateRandom(type, valueLength, fieldValueList, constraints));
+      if (fieldValueList != null && !fieldValueList.isEmpty()) {
+        final String selectedValue = fieldValueList.get(i % fieldValueList.size()).trim();
+        if ("null".equalsIgnoreCase(selectedValue)) {
+          array.add(null);
+        } else {
+          array.add(randomObject.generateRandom(type, valueLength, Collections.singletonList(selectedValue), constraints));
+        }
+      } else {
+        array.add(randomObject.generateRandom(type, valueLength, Collections.emptyList(), constraints));
+      }
     }
 
     return array;

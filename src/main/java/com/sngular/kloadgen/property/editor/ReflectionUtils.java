@@ -38,7 +38,7 @@ public final class ReflectionUtils {
     for (String serializer : extractSerializers(reflections, reflectedClass)) {
       serializerComboBox.addItem(serializer);
     }
-    serializerComboBox.setSelectedItem(0);
+    serializerComboBox.setSelectedIndex(0);
   }
 
   static void extractDeserializers(final JComboBox<String> deserializerComboBox, final Reflections reflections, final Class subTypeClass) {
@@ -53,6 +53,6 @@ public final class ReflectionUtils {
     for (String deserializer : classList) {
       deserializerComboBox.addItem(deserializer);
     }
-    deserializerComboBox.setSelectedItem(0);
+    deserializerComboBox.setSelectedIndex(0);
   }
 }

@@ -7,8 +7,10 @@
 package com.sngular.kloadgen.processor;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -21,7 +23,6 @@ import com.sngular.kloadgen.processor.util.SchemaProcessorUtils;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseSchemaMetadata;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.SchemaMetadataAdapter;
 import lombok.SneakyThrows;
-import org.apache.commons.collections4.ListUtils;
 import org.apache.commons.lang3.RandomUtils;
 
 public class SchemaProcessor {
@@ -38,29 +39,30 @@ public class SchemaProcessor {
   }
 
   public final Object next() {
+    final String rootFieldName = "root";
+    objectCreatorFactory.createRecord(rootFieldName, "");
     if (Objects.nonNull(fieldExprMappings) && !fieldExprMappings.isEmpty()) {
-      final String rootFieldName = "root";
       final ArrayDeque<FieldValueMapping> fieldExpMappingsQueue = calculateFieldsToProcess();
-      FieldValueMapping fieldValueMapping = fieldExpMappingsQueue.element();
-
-      objectCreatorFactory.createRecord(rootFieldName, "");
-      do {
-        final int level = 0;
-        final String cleanPath = SchemaProcessorUtils.cleanUpPath(fieldValueMapping, level);
-        final String fieldName = SchemaProcessorUtils.getCleanMethodName(fieldValueMapping, level);
-        final String completeTypeFilterChain = SchemaProcessorUtils.getTypeFilter(fieldName, cleanPath);
-        final String singleTypeFilter = SchemaProcessorUtils.getFirstComplexType(completeTypeFilterChain);
-        final String remainingFilterChain = completeTypeFilterChain.replaceFirst(singleTypeFilter.replaceAll("\\[", "\\\\["), "");
-        final boolean lastTypeFilterOfLastElement = SchemaProcessorUtils.isLastTypeFilterOfLastElement(remainingFilterChain);
-        final SchemaProcessorPOJO pojo = SchemaProcessorPOJO.builder().rootFieldName(rootFieldName).fieldExpMappingsQueue(fieldExpMappingsQueue).fieldNameSubEntity(fieldName)
-                                                            .completeFieldName(fieldValueMapping.getFieldName()).completeTypeFilterChain(remainingFilterChain)
-                                                            .fieldSize(SchemaProcessorUtils.calculateSizeFromTypeFilter(singleTypeFilter))
-                                                            .valueType(fieldValueMapping.getFieldType()).valueLength(fieldValueMapping.getValueLength())
-                                                            .fieldValuesList(fieldValueMapping.getFieldValuesList()).constraints(fieldValueMapping.getConstraints()).level(level)
-                                                            .lastFilterTypeOfLastElement(lastTypeFilterOfLastElement).build();
-        processSingleTypeFilterFromRecord(fieldExpMappingsQueue, fieldValueMapping, fieldName, singleTypeFilter, lastTypeFilterOfLastElement, pojo);
-        fieldValueMapping = fieldExpMappingsQueue.peek();
-      } while (!fieldExpMappingsQueue.isEmpty() && null != fieldValueMapping);
+      if (!fieldExpMappingsQueue.isEmpty()) {
+        FieldValueMapping fieldValueMapping = fieldExpMappingsQueue.element();
+        do {
+          final int level = 0;
+          final String cleanPath = SchemaProcessorUtils.cleanUpPath(fieldValueMapping, level);
+          final String fieldName = SchemaProcessorUtils.getCleanMethodName(fieldValueMapping, level);
+          final String completeTypeFilterChain = SchemaProcessorUtils.getTypeFilter(fieldName, cleanPath);
+          final String singleTypeFilter = SchemaProcessorUtils.getFirstComplexType(completeTypeFilterChain);
+          final String remainingFilterChain = completeTypeFilterChain.replaceFirst(singleTypeFilter.replaceAll("\\[", "\\\\["), "");
+          final boolean lastTypeFilterOfLastElement = SchemaProcessorUtils.isLastTypeFilterOfLastElement(remainingFilterChain);
+          final SchemaProcessorPOJO pojo = SchemaProcessorPOJO.builder().rootFieldName(rootFieldName).fieldExpMappingsQueue(fieldExpMappingsQueue).fieldNameSubEntity(fieldName)
+                                                              .completeFieldName(fieldValueMapping.getFieldName()).completeTypeFilterChain(remainingFilterChain)
+                                                              .fieldSize(SchemaProcessorUtils.calculateSizeFromTypeFilter(singleTypeFilter))
+                                                              .valueType(fieldValueMapping.getFieldType()).valueLength(fieldValueMapping.getValueLength())
+                                                              .fieldValuesList(fieldValueMapping.getFieldValuesList()).constraints(fieldValueMapping.getConstraints()).level(level)
+                                                              .lastFilterTypeOfLastElement(lastTypeFilterOfLastElement).build();
+          processSingleTypeFilterFromRecord(fieldExpMappingsQueue, fieldValueMapping, fieldName, singleTypeFilter, lastTypeFilterOfLastElement, pojo);
+          fieldValueMapping = fieldExpMappingsQueue.peek();
+        } while (!fieldExpMappingsQueue.isEmpty() && null != fieldValueMapping);
+      }
     }
     return this.objectCreatorFactory.generateRecord();
   }
@@ -156,8 +158,8 @@ public class SchemaProcessor {
 
   private void makeFieldValueMappingRequiredAndNotNullable(final FieldValueMapping fieldValueMapping) {
     makeFieldValueMappingRequired(fieldValueMapping);
-    final List<String> temporalFieldValueList = fieldValueMapping.getFieldValuesList();
-    temporalFieldValueList.remove("null");
+    final List<String> temporalFieldValueList = new ArrayList<>(fieldValueMapping.getFieldValuesList());
+    temporalFieldValueList.removeIf(value -> "null".equalsIgnoreCase(value));
     fieldValueMapping.setFieldValuesList(temporalFieldValueList.toString());
   }
 
@@ -166,42 +168,57 @@ public class SchemaProcessor {
   }
 
   private ArrayDeque<FieldValueMapping> calculateFieldsToProcess() {
-
-    ArrayDeque<FieldValueMapping> fieldToProcess;
-    final ArrayDeque<FieldValueMapping> initialFieldExpMappingsQueue = new ArrayDeque<>(fieldExprMappings);
-    fieldToProcess = new ArrayDeque<>(ListUtils.select(fieldExprMappings, fieldValueMapping -> shouldProcessField(fieldValueMapping, initialFieldExpMappingsQueue)));
-
-
-    if (fieldToProcess.isEmpty()) {
-      fieldToProcess = new ArrayDeque<>(ListUtils.select(fieldExprMappings, this::shouldProcessFieldIfIsNonRequiered));
-      if (fieldToProcess.isEmpty()) {
-        while (initialFieldExpMappingsQueue.size() > 1) {
-          initialFieldExpMappingsQueue.removeFirst();
-        }
-        fieldToProcess = initialFieldExpMappingsQueue;
-      }
+    final List<FieldValueMapping> workingMappings = fieldExprMappings.stream().map(this::copyFieldValueMapping).collect(Collectors.toList());
+    final ArrayDeque<FieldValueMapping> initialFieldExpMappingsQueue = new ArrayDeque<>(workingMappings);
+    final ArrayDeque<FieldValueMapping> result = initialFieldExpMappingsQueue.stream()
+                                                                             .filter(fieldValueMapping -> shouldProcessField(fieldValueMapping, initialFieldExpMappingsQueue))
+                                                                             .collect(Collectors.toCollection(ArrayDeque::new));
+    if (result.isEmpty()) {
+      final ArrayDeque<FieldValueMapping> optionalWithValues = initialFieldExpMappingsQueue.stream()
+                                                                                         .filter(this::shouldProcessOptionalFieldWithValues)
+                                                                                         .collect(Collectors.toCollection(ArrayDeque::new));
+      result.addAll(optionalWithValues);
     }
-
-    return fieldToProcess;
+    if (result.isEmpty() && !workingMappings.isEmpty()) {
+      final FieldValueMapping fallback = workingMappings.get(workingMappings.size() - 1);
+      makeFieldValueMappingRequiredAndNotNullable(fallback);
+      result.add(fallback);
+    }
+    return result;
   }
 
-  private boolean shouldProcessFieldIfIsNonRequiered(final FieldValueMapping fieldValueMapping) {
-
-    boolean shouldProcess = false;
-    if (fieldValueMapping.getFieldValuesList().isEmpty() || fieldValueMapping.getFieldValuesList().contains("null")) {
-      fieldValueMapping.getFieldValuesList().remove("null");
-    } else {
-      shouldProcess = true;
+  private boolean shouldProcessOptionalFieldWithValues(final FieldValueMapping fieldValueMapping) {
+    final List<String> values = fieldValueMapping.getFieldValuesList();
+    if (values == null || values.isEmpty()) {
+      return false;
     }
-    return shouldProcess;
+    final boolean hasValue = values.stream().anyMatch(value -> value != null && !"null".equalsIgnoreCase(value));
+    if (hasValue) {
+      values.removeIf(value -> value == null || "null".equalsIgnoreCase(value));
+    }
+    return hasValue;
+  }
+
+  private FieldValueMapping copyFieldValueMapping(final FieldValueMapping source) {
+    final Map<com.sngular.kloadgen.model.ConstraintTypeEnum, String> constraints = new java.util.EnumMap<>(com.sngular.kloadgen.model.ConstraintTypeEnum.class);
+    if (source.getConstraints() != null) {
+      constraints.putAll(source.getConstraints());
+    }
+    return FieldValueMapping.builder()
+                            .fieldName(source.getFieldName())
+                            .fieldType(source.getFieldType())
+                            .valueLength(source.getValueLength())
+                            .fieldValueList(source.getPropertyAsString(FieldValueMapping.FIELD_VALUES_LIST))
+                            .constraints(constraints)
+                            .required(source.getRequired())
+                            .isAncestorRequired(source.getAncestorRequired())
+                            .build();
   }
 
   private boolean shouldProcessField(final FieldValueMapping fieldValueMapping, final ArrayDeque<FieldValueMapping> initialFieldExpMappingsQueue) {
     boolean shouldProcess = true;
     final String[] fields = fieldValueMapping.getFieldName().split("\\.");
-    if (fieldValueMapping.getRequired()) {
-      fieldValueMapping.getFieldValuesList().remove("null");
-    } else {
+    if (!fieldValueMapping.getRequired()) {
       for (int level = 0; level < fields.length; level++) {
         shouldProcess = shouldProcessAccordingToSubField(fieldValueMapping, initialFieldExpMappingsQueue, level);
       }

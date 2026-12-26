@@ -274,17 +274,31 @@ public abstract class AbstractAvroFileExtractor {
   }
 
   private String getNotNullType(final List<Schema> types) {
-    var chosenType = extractTypeName(types.get(0)).equalsIgnoreCase("null") ? types.get(1) : types.get(0);
+    Schema chosenType = extractTypeName(types.get(0)).equalsIgnoreCase("null") ? types.get(1) : types.get(0);
     chosenType = extractTypeName(types.get(1)).equalsIgnoreCase("array") ? types.get(1) : chosenType;
-    String chosenTypeName = extractTypeName(chosenType);
+    String chosenTypeName = extractTypeNameWithLogical(chosenType);
     if (!randomObject.isTypeValid(chosenTypeName)) {
+      if ("array".equalsIgnoreCase(chosenType.getType().getName())) {
+        return extractTypeNameWithLogical(chosenType.getElementType()) + SchemaExtractorUtil.ARRAY_TYPE_POSTFIX;
+      }
+      if ("map".equalsIgnoreCase(chosenType.getType().getName())) {
+        return extractTypeNameWithLogical(chosenType.getValueType()) + SchemaExtractorUtil.MAP_TYPE_POSTFIX;
+      }
       chosenTypeName = "null";
     } else if ("array".equalsIgnoreCase(chosenTypeName)) {
-      chosenTypeName = chosenType.getElementType().getName() + SchemaExtractorUtil.ARRAY_TYPE_POSTFIX;
+      chosenTypeName = extractTypeNameWithLogical(chosenType.getElementType()) + SchemaExtractorUtil.ARRAY_TYPE_POSTFIX;
     } else if ("map".equalsIgnoreCase(chosenTypeName)) {
-      chosenTypeName = chosenType.getValueType().getName() + SchemaExtractorUtil.MAP_TYPE_POSTFIX;
+      chosenTypeName = extractTypeNameWithLogical(chosenType.getValueType()) + SchemaExtractorUtil.MAP_TYPE_POSTFIX;
     }
     return chosenTypeName;
+  }
+
+  private String extractTypeNameWithLogical(final Schema schema) {
+    final StringBuilder name = new StringBuilder(schema.getType().getName());
+    if (Objects.nonNull(schema.getLogicalType())) {
+      name.append('_').append(schema.getLogicalType().getName());
+    }
+    return name.toString();
   }
 
   private Schema getRecordUnion(final List<Schema> types) {

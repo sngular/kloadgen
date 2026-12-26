@@ -196,3 +196,10 @@ If you need use the Protobuf Schema with the Schema Registry, you must put the s
 
 ```
 > This example is based on a petition from Schema Registry
+
+### Iterator and fixed array semantics
+
+- it returns values in the configured order and cycles when the list ends.
+- For array fields with a fixed Field Values List, elements are generated in list order without duplicates within the array; if the array is larger than the list, it cycles.
+- seq and it are supported for Avro, JSON and Protobuf scalar/enum fields and arrays (subject to the schema type of the target field).
+

@@ -38,3 +38,12 @@ However, in Confluent Schema Registry, they take the SubjectName as ID, so remem
 
 
 
+
+## SSL / PKIX troubleshooting
+
+KLoadGen accepts the standard Kafka SSL properties in the Schema Registry Config element:
+
+- ssl.keystore.location, ssl.keystore.password, ssl.key.password`n- ssl.truststore.location, ssl.truststore.password`n- schema.registry.ssl.* aliases are also accepted for backwards compatibility.
+
+For Maven dependency resolution errors (PKIX path building failed), import the corporate TLS certificate into the JDK truststore used by Maven/JMeter, or configure -Djavax.net.ssl.trustStore=<path> and -Djavax.net.ssl.trustStorePassword=<password> in MAVEN_OPTS / JAVA_TOOL_OPTIONS. For HTTP-only local development use a local registry URL; production registries should use a trusted certificate chain.
+

@@ -111,7 +111,7 @@ public class ValueDeserializerPropertyEditor extends PropertyEditorSupport imple
 
   @Override
   public final void setValue(final Object value) {
-    this.deserializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, 0));
+    this.deserializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, ""));
   }
 
   @Override

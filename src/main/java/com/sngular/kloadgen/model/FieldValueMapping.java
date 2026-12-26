@@ -119,8 +119,8 @@ public class FieldValueMapping extends AbstractTestElement implements AsyncApiAb
         final JsonNode nodes = OBJECT_MAPPER.readTree(inputFieldValueAux);
         final Iterator<JsonNode> nodeElements = nodes.elements();
         while (nodeElements.hasNext()) {
-          result.add(nodeElements.next().toString());
-
+          final JsonNode node = nodeElements.next();
+          result.add(node.isTextual() ? node.asText() : node.toString());
         }
       } catch (final JsonProcessingException ex) {
         // Warning: even though IntelliJ say that can be simplified, it can't be simplified!! (test fails)

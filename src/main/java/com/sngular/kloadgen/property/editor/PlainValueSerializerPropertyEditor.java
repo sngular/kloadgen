@@ -63,7 +63,7 @@ public class PlainValueSerializerPropertyEditor extends PropertyEditorSupport im
         new Reflections(new ConfigurationBuilder()
                             .addUrls(ClasspathHelper.forClass(Serializer.class))
                             .filterInputsBy(new FilterBuilder()
-                                                .includePackage("org.apache.kafka.common.serialization.StringSerializer"))
+                                                .includePackage("org.apache.kafka.common.serialization"))
                             .setScanners(Scanners.SubTypes));
     ReflectionUtils.extractSerializers(serializerComboBox, reflections, Serializer.class);
   }
@@ -100,7 +100,7 @@ public class PlainValueSerializerPropertyEditor extends PropertyEditorSupport im
 
   @Override
   public final void setValue(final Object value) {
-    this.serializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, 0));
+    this.serializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, ""));
   }
 
   @Override

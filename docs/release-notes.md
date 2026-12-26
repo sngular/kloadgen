@@ -2,6 +2,17 @@
 
 We're constantly improving KLoadGen. For release highlights and feature explanations, check the sections below. For a complete list of changes, fixes, and deprecations, see the [GitHub Releases](https://github.com/sngular/kloadgen/releases) page.
 
+## KLoadGen 5.7.4
+RELEASE DATE: 2026-12-26
+
+This release requires Java 21+ (tested on Java 21 and Java 25) and JMeter 5.6.3+.
+
+- Fixed schema registry wire formats for Confluent and Apicurio (schema ids and headers)
+- Fixed consumer polling/commit/timeout handling and producer security/configuration (SASL, SSL, JAAS, compression)
+- Fixed simple key type inference/coercion and key serializer configuration
+- Fixed deterministic arrays/iterators, all-optional Avro fields, Protobuf bytes/descriptors and Apicurio schema references
+- Updated dependencies and synced Maven Central POM
+
 ## KLoadGen 5.0.0
 RELEASE DATE: 2022-08-26
 

@@ -7,6 +7,7 @@ import java.util.Map;
 
 import io.apicurio.registry.rest.v2.beans.ArtifactMetaData;
 import io.apicurio.registry.types.ArtifactState;
+import io.confluent.kafka.schemaregistry.client.rest.entities.SchemaReference;
 import lombok.Getter;
 
 @Getter
@@ -42,7 +43,13 @@ public class ApicurioSchemaMetadata implements SchemaMetadataAdapter {
 
   private final Long contentId;
 
+  private final List<SchemaReference> references;
+
   public ApicurioSchemaMetadata(final ArtifactMetaData artifactMetaData) {
+    this(artifactMetaData, Collections.emptyList());
+  }
+
+  public ApicurioSchemaMetadata(final ArtifactMetaData artifactMetaData, final List<SchemaReference> references) {
     this.id = artifactMetaData.getId();
     this.version = artifactMetaData.getVersion();
     this.schemaType = artifactMetaData.getType().toString();
@@ -58,6 +65,7 @@ public class ApicurioSchemaMetadata implements SchemaMetadataAdapter {
     this.properties = artifactMetaData.getProperties();
     this.groupId = artifactMetaData.getGroupId();
     this.contentId = artifactMetaData.getContentId();
+    this.references = references == null ? Collections.emptyList() : references;
   }
 
   @Override
@@ -66,8 +74,8 @@ public class ApicurioSchemaMetadata implements SchemaMetadataAdapter {
   }
 
   @Override
+  @SuppressWarnings("unchecked")
   public final <T> List<T> getReferences() {
-    return Collections.emptyList();
+    return (List<T>) this.references;
   }
-
 }
