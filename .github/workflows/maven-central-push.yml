@@ -40,8 +40,8 @@ jobs:
       - name: Publish to Maven Central Packages
         run: mvn deploy -B --file pom-maven-central.xml
         env:
-          MAVEN_USERNAME: ${{ secrets.JIRAID }}
-          MAVEN_CENTRAL_TOKEN: ${{ secrets.JIRAPASS }}
+          MAVEN_USERNAME: ${{ secrets.TOKEN_USER_NAME }}
+          MAVEN_CENTRAL_TOKEN: ${{ secrets.TOKEN_PASSWORD }}
           MAVEN_GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
 
       - name: Maven version
