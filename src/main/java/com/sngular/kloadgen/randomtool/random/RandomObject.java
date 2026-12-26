@@ -42,144 +42,104 @@ public final class RandomObject {
   public Object generateRandom(
       final String fieldType, final Integer valueLength, final List<String> fieldValueList,
       final Map<ConstraintTypeEnum, String> constraints) {
-    Object value;
-    switch (fieldType.toLowerCase()) {
-      case ValidTypeConstants.STRING:
-        value = getStringValueOrRandom(valueLength, fieldValueList, constraints);
-        break;
-      case ValidTypeConstants.INT:
+    final String fixFieldType = StringUtils.defaultString(fieldType, "string");
+    return switch (fixFieldType.toLowerCase()) {
+      case ValidTypeConstants.STRING -> getStringValueOrRandom(valueLength, fieldValueList, constraints);
+      case ValidTypeConstants.INT -> {
         try {
-          value = getIntegerValueOrRandom(valueLength, fieldValueList, constraints).intValueExact();
+          yield getIntegerValueOrRandom(valueLength, fieldValueList, constraints).intValueExact();
         } catch (final ArithmeticException exception) {
-          value = Integer.MAX_VALUE;
+          yield Integer.MAX_VALUE;
         }
-        break;
-      case ValidTypeConstants.LONG:
+      }
+      case ValidTypeConstants.LONG -> {
         try {
-          value = getIntegerValueOrRandom(valueLength, fieldValueList, constraints).longValueExact();
+          yield getIntegerValueOrRandom(valueLength, fieldValueList, constraints).longValueExact();
         } catch (final ArithmeticException exception) {
-          value = Long.MAX_VALUE;
+          yield Long.MAX_VALUE;
         }
-        break;
-      case ValidTypeConstants.SHORT:
+      }
+      case ValidTypeConstants.SHORT -> {
         try {
-          value = getIntegerValueOrRandom(valueLength, fieldValueList, constraints).shortValueExact();
+          yield getIntegerValueOrRandom(valueLength, fieldValueList, constraints).shortValueExact();
         } catch (final ArithmeticException exception) {
-          value = Short.MAX_VALUE;
+          yield Short.MAX_VALUE;
         }
-        break;
-      case ValidTypeConstants.DOUBLE:
+      }
+      case ValidTypeConstants.DOUBLE -> {
         try {
-          value = getDecimalValueOrRandom(valueLength, fieldValueList, constraints).doubleValue();
+          yield getDecimalValueOrRandom(valueLength, fieldValueList, constraints).doubleValue();
         } catch (final ArithmeticException exception) {
-          value = Double.MAX_VALUE;
+          yield Double.MAX_VALUE;
         }
-        break;
-      case ValidTypeConstants.NUMBER:
-      case ValidTypeConstants.FLOAT:
+      }
+      case ValidTypeConstants.NUMBER, ValidTypeConstants.FLOAT -> {
         try {
-          value = getDecimalValueOrRandom(valueLength, fieldValueList, constraints).floatValue();
+          yield getDecimalValueOrRandom(valueLength, fieldValueList, constraints).floatValue();
         } catch (final ArithmeticException exception) {
-          value = Float.MAX_VALUE;
+          yield Float.MAX_VALUE;
         }
-        break;
-      case ValidTypeConstants.BYTES:
-        try {
-          value = getIntegerValueOrRandom(valueLength, Collections.emptyList(), Collections.emptyMap())
-                  .byteValueExact();
-        } catch (final ArithmeticException exception) {
-          value = Byte.MAX_VALUE;
-        }
-        break;
-      case ValidTypeConstants.TIMESTAMP:
-      case ValidTypeConstants.LONG_TIMESTAMP:
-      case ValidTypeConstants.STRING_TIMESTAMP:
-        value = getTimestampValueOrRandom(fieldType, fieldValueList);
-        break;
-      case ValidTypeConstants.BOOLEAN:
-        value = getBooleanValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.ENUM:
-        value = getEnumValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.INT_DATE:
-        value = getDateValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.INT_TIME_MILLIS:
-        value = getTimeMillisValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.LONG_TIME_MICROS:
-        value = getTimeMicrosValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.LONG_TIMESTAMP_MILLIS:
-        value = getTimestampMillisValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.LONG_TIMESTAMP_MICROS:
-        value = getTimestampMicrosValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MILLIS:
-        value = getLocalTimestampMillisValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MICROS:
-        value = getLocalTimestampMicrosValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.UUID:
-      case ValidTypeConstants.STRING_UUID:
-        value = getUUIDValueOrRandom(fieldValueList);
-        break;
-      case ValidTypeConstants.BYTES_DECIMAL:
-      case ValidTypeConstants.FIXED_DECIMAL:
-        value = getDecimalValueOrRandom(fieldValueList, constraints);
-        break;
-      case ValidTypeConstants.INT_YEAR:
-      case ValidTypeConstants.INT_MONTH:
-      case ValidTypeConstants.INT_DAY:
-        value = getDateValueOrRandom(fieldType, fieldValueList);
-        break;
-      case ValidTypeConstants.INT_HOURS:
-      case ValidTypeConstants.INT_MINUTES:
-      case ValidTypeConstants.INT_SECONDS:
-      case ValidTypeConstants.INT_NANOS:
-        value = getTimeOfDayValueOrRandom(fieldType, fieldValueList);
-        break;
-      default:
-        value = fieldType;
-        break;
-    }
-
-    return value;
+      }
+      case ValidTypeConstants.BYTES, "bytestring" -> getBytesValueOrRandom(valueLength, fieldValueList);
+      case ValidTypeConstants.TIMESTAMP, ValidTypeConstants.LONG_TIMESTAMP, ValidTypeConstants.STRING_TIMESTAMP -> getTimestampValueOrRandom(fieldType, fieldValueList);
+      case ValidTypeConstants.BOOLEAN -> getBooleanValueOrRandom(fieldValueList);
+      case ValidTypeConstants.ENUM -> getEnumValueOrRandom(fieldValueList);
+      case ValidTypeConstants.INT_DATE -> getDateValueOrRandom(fieldValueList);
+      case ValidTypeConstants.INT_TIME_MILLIS -> getTimeMillisValueOrRandom(fieldValueList);
+      case ValidTypeConstants.LONG_TIME_MICROS -> getTimeMicrosValueOrRandom(fieldValueList);
+      case ValidTypeConstants.LONG_TIMESTAMP_MILLIS -> getTimestampMillisValueOrRandom(fieldValueList);
+      case ValidTypeConstants.LONG_TIMESTAMP_MICROS -> getTimestampMicrosValueOrRandom(fieldValueList);
+      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MILLIS -> getLocalTimestampMillisValueOrRandom(fieldValueList);
+      case ValidTypeConstants.LONG_LOCAL_TIMESTAMP_MICROS -> getLocalTimestampMicrosValueOrRandom(fieldValueList);
+      case ValidTypeConstants.UUID, ValidTypeConstants.STRING_UUID -> getUUIDValueOrRandom(fieldValueList);
+      case ValidTypeConstants.BYTES_DECIMAL, ValidTypeConstants.FIXED_DECIMAL -> getDecimalValueOrRandom(fieldValueList, constraints);
+      case ValidTypeConstants.INT_YEAR, ValidTypeConstants.INT_MONTH, ValidTypeConstants.INT_DAY -> getDateValueOrRandom(fieldType, fieldValueList);
+      case ValidTypeConstants.INT_HOURS, ValidTypeConstants.INT_MINUTES, ValidTypeConstants.INT_SECONDS, ValidTypeConstants.INT_NANOS -> getTimeOfDayValueOrRandom(fieldType, fieldValueList);
+      default -> fieldType;
+    };
   }
 
-  private BigInteger getIntegerValueOrRandom(final Integer valueLength, final List<String> fieldValueList,
-                                             final Map<ConstraintTypeEnum, String> constraints) {
+  private byte[] getBytesValueOrRandom(final Integer valueLength, final List<String> fieldValueList) {
+    final byte[] result;
+    if (fieldValueList != null && !fieldValueList.isEmpty()) {
+      result = fieldValueList.get(RandomUtils.nextInt(0, fieldValueList.size())).trim().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    } else {
+      final int length = valueLength == null || valueLength <= 0 ? 4 : valueLength;
+      result = RandomUtils.nextBytes(length);
+    }
+    return result;
+  }
+
+  private BigInteger getIntegerValueOrRandom(final Integer valueLength, final List<String> fieldValueList, final Map<ConstraintTypeEnum, String> constraints) {
     final BigInteger value;
 
     if (!fieldValueList.isEmpty()) {
       value = new BigInteger(fieldValueList.get(RandomUtils.nextInt(0, fieldValueList.size())).trim());
     } else {
-      final Number minimum = calculateMinimum(valueLength, constraints);
-      Number maximum;
-      if (valueLength == 0) {
+      final long minimum = calculateMinimum(valueLength, constraints).longValue();
+      final long maximum;
+      final long effectiveLength = valueLength == null ? 0 : valueLength;
+      if (effectiveLength == 0) {
         maximum = 1000;
-        final int num = rand.nextInt((Integer) maximum);
-        value = new BigInteger(String.valueOf(num));
+        value = BigInteger.valueOf(RandomUtils.nextLong(Math.min(minimum, maximum - 1), maximum));
       } else {
-        maximum = calculateMaximum(valueLength, constraints);
-
+        maximum = Math.max(minimum + 1, calculateMaximum((int) effectiveLength, constraints).longValue());
         if (constraints.containsKey(ConstraintTypeEnum.MULTIPLE_OF)) {
-          final int multipleOf = Integer.parseInt(constraints.get(ConstraintTypeEnum.MULTIPLE_OF));
-          maximum = maximum.intValue() > multipleOf ? maximum.intValue() / multipleOf : maximum;
-          value = BigInteger.valueOf(RandomUtils.nextLong(minimum.longValue(), maximum.longValue()) * multipleOf);
+          final long multipleOf = Math.max(1L, Long.parseLong(constraints.get(ConstraintTypeEnum.MULTIPLE_OF)));
+          final long scaledMaximum = maximum > multipleOf ? maximum / multipleOf : maximum;
+          final long scaledMinimum = minimum / multipleOf;
+          final long multiplier = scaledMaximum > scaledMinimum
+              ? RandomUtils.nextLong(scaledMinimum, scaledMaximum) : scaledMinimum;
+          value = BigInteger.valueOf(multiplier * multipleOf);
         } else {
-          value = BigInteger.valueOf(RandomUtils.nextLong(minimum.longValue(), maximum.longValue()));
+          value = BigInteger.valueOf(RandomUtils.nextLong(minimum, maximum));
         }
       }
     }
     return value;
   }
 
-  private BigDecimal getDecimalValueOrRandom(final Integer valueLength, final List<String> fieldValueList,
-                                             final Map<ConstraintTypeEnum, String> constraints) {
+  private BigDecimal getDecimalValueOrRandom(final Integer valueLength, final List<String> fieldValueList, final Map<ConstraintTypeEnum, String> constraints) {
     final BigDecimal value;
 
     if (!fieldValueList.isEmpty()) {
@@ -242,11 +202,13 @@ public final class RandomObject {
       if (constraints.containsKey(ConstraintTypeEnum.REGEX)) {
         final RgxGen rxGenerator = new RgxGen(constraints.get(ConstraintTypeEnum.REGEX));
         value = rxGenerator.generate();
-        if (valueLength > 0 || constraints.containsKey(ConstraintTypeEnum.MAXIMUM_VALUE)) {
-          value = value.substring(0, getMaxLength(valueLength, constraints.get(ConstraintTypeEnum.MAXIMUM_VALUE)));
+        final int maxLength = getMaxLength(valueLength, constraints.get(ConstraintTypeEnum.MAXIMUM_VALUE));
+        if (maxLength > 0 && value.length() > maxLength) {
+          value = value.substring(0, maxLength);
         }
       } else {
-        value = RandomStringUtils.randomAlphabetic(valueLength == 0 ? RandomUtils.nextInt(1, 20) : valueLength);
+        final int length = valueLength == null || valueLength == 0 ? RandomUtils.nextInt(1, 20) : valueLength;
+        value = RandomStringUtils.randomAlphabetic(length);
       }
     }
     return value;
@@ -312,7 +274,7 @@ public final class RandomObject {
         maximum = Long.parseLong(constraints.get(ConstraintTypeEnum.MAXIMUM_VALUE));
       }
     } else {
-      maximum = new BigDecimal(StringUtils.rightPad("9", valueLength, '0'));
+      maximum = maxForDigits(valueLength);
     }
     return maximum;
   }
@@ -321,14 +283,42 @@ public final class RandomObject {
     final Number minimum;
     if (constraints.containsKey(ConstraintTypeEnum.MINIMUM_VALUE)) {
       if (constraints.containsKey(ConstraintTypeEnum.EXCLUDED_MINIMUM_VALUE)) {
-        minimum = Long.parseLong(constraints.get(ConstraintTypeEnum.EXCLUDED_MINIMUM_VALUE)) - 1;
+        minimum = Long.parseLong(constraints.get(ConstraintTypeEnum.EXCLUDED_MINIMUM_VALUE)) + 1;
       } else {
         minimum = Long.parseLong(constraints.get(ConstraintTypeEnum.MINIMUM_VALUE));
       }
     } else {
-      minimum = Long.parseLong(StringUtils.rightPad("1", valueLength, '0'));
+      minimum = valueLength <= 0 ? 0L : minForDigits(valueLength);
     }
     return minimum;
+  }
+
+  private static long maxForDigits(final int digits) {
+    if (digits <= 0) {
+      return 1000L;
+    }
+    if (digits >= 18) {
+      return Long.MAX_VALUE;
+    }
+    long value = 1L;
+    for (int i = 0; i < digits; i++) {
+      value *= 10L;
+    }
+    return value - 1L;
+  }
+
+  private static long minForDigits(final int digits) {
+    if (digits <= 1) {
+      return 1L;
+    }
+    if (digits > 18) {
+      return 1L;
+    }
+    long value = 1L;
+    for (int i = 1; i < digits; i++) {
+      value *= 10L;
+    }
+    return value;
   }
 
   private Integer getDateValueOrRandom(final String fieldType, final List<String> fieldValueList) {
@@ -392,17 +382,15 @@ public final class RandomObject {
 
   private static LocalTime getLocalTime(final List<String> fieldValueList) {
     final String fieldValue = fieldValueList.get(RandomUtils.nextInt(0, fieldValueList.size())).trim();
-    final Pattern pattern = Pattern.compile("([+|-]\\d{2}:\\d{2})");
+    final Pattern pattern = Pattern.compile("([+|-]\\d{2}:\\d{2})$");
     final Matcher matcher = pattern.matcher(fieldValue);
     final LocalTime result;
     if (matcher.find()) {
       final String offSet = matcher.group(1);
       final DateTimeFormatter formatter = DateTimeFormatter.ISO_OFFSET_TIME;
       final LocalTime localtime = LocalTime.parse(fieldValue, formatter);
-
-      final int hours = Integer.parseInt(offSet.substring(2, 3));
-      final int minutes = Integer.parseInt(offSet.substring(5, 6));
-
+      final int hours = Integer.parseInt(offSet.substring(1, 3));
+      final int minutes = Integer.parseInt(offSet.substring(4, 6));
       if (offSet.startsWith("-")) {
         result = localtime.minusHours(hours).minusMinutes(minutes);
       } else {
@@ -424,10 +412,8 @@ public final class RandomObject {
 
   private static LocalDateTime getRandomLocalDateTime(final List<String> fieldValueList) {
     final LocalDateTime value;
-    final long minDay = LocalDateTime.of(1900, 1, 1, 0, 0)
-            .toEpochSecond(ZoneOffset.UTC);
-    final long maxDay = LocalDateTime.of(2100, 1, 1, 0, 0)
-            .toEpochSecond(ZoneOffset.UTC);
+    final long minDay = LocalDateTime.of(1900, 1, 1, 0, 0).toEpochSecond(ZoneOffset.UTC);
+    final long maxDay = LocalDateTime.of(2100, 1, 1, 0, 0).toEpochSecond(ZoneOffset.UTC);
     final long randomSeconds = minDay + RandomUtils.nextLong(0, maxDay - minDay);
 
     if (fieldValueList.isEmpty()) {

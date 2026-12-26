@@ -6,30 +6,36 @@
 
 package com.sngular.kloadgen.serializer;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
-import com.fasterxml.jackson.core.json.JsonWriteFeature;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.common.errors.SerializationException;
+import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.Serializer;
 
 @Slf4j
 public class GenericJsonRecordSerializer<T extends ObjectNode> implements Serializer<T> {
 
+  private static final ObjectMapper MAPPER = new ObjectMapper();
+
   @Override
   public final byte[] serialize(final String topic, final T data) {
-
-    byte[] dataBytes = new byte[0];
-    try {
-      final var mapper = new ObjectMapper();
-      mapper.getFactory().configure(JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature(), true);
-      dataBytes = mapper.writeValueAsString(data).getBytes(StandardCharsets.US_ASCII);
-    } catch (final IOException ex) {
-      log.error("Serialization error:" + ex.getMessage());
-    }
-    return dataBytes;
+    return serialize(topic, null, data);
   }
 
+  @Override
+  public final byte[] serialize(final String topic, final Headers headers, final T data) {
+    if (data == null) {
+      return null;
+    }
+    try {
+      return MAPPER.writeValueAsString(data).getBytes(StandardCharsets.UTF_8);
+    } catch (final JsonProcessingException ex) {
+      log.error("Serialization error", ex);
+      throw new SerializationException("Serialization error for topic '" + topic + "'", ex);
+    }
+  }
 }

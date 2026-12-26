@@ -6,6 +6,7 @@
 
 package com.sngular.kloadgen.property.editor;
 
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -13,10 +14,11 @@ import java.beans.PropertyDescriptor;
 import java.beans.PropertyEditorSupport;
 import java.util.Objects;
 
+import javax.swing.JComboBox;
 import javax.swing.JPanel;
 
+import com.sngular.kloadgen.common.SchemaTypeEnum;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.NotImplementedException;
 import org.apache.jmeter.gui.ClearGui;
 import org.apache.jmeter.testbeans.gui.TestBeanPropertyEditor;
 
@@ -25,29 +27,46 @@ public class SchemaTypePropertyEditor extends PropertyEditorSupport implements A
 
   private final JPanel panel = new JPanel();
 
+  private final JComboBox<String> schemaTypeComboBox = new JComboBox<>();
+
   public SchemaTypePropertyEditor() {
+    this.init();
   }
 
   public SchemaTypePropertyEditor(final Object source) {
     super(source);
+    this.init();
     this.setValue(source);
   }
 
   public SchemaTypePropertyEditor(final PropertyDescriptor propertyDescriptor) {
     super(propertyDescriptor);
+    this.init();
+  }
+
+  private void init() {
+    for (final SchemaTypeEnum schemaType : SchemaTypeEnum.values()) {
+      schemaTypeComboBox.addItem(schemaType.name());
+    }
+    schemaTypeComboBox.setEditable(true);
+    panel.setLayout(new BorderLayout());
+    panel.add(schemaTypeComboBox, BorderLayout.CENTER);
+    schemaTypeComboBox.addActionListener(this);
   }
 
   @Override
   public final void actionPerformed(final ActionEvent event) {
-    throw new NotImplementedException("Not implementation is required");
+    super.setValue(schemaTypeComboBox.getSelectedItem());
   }
 
   @Override
-  public final void clearGui() {}
+  public final void clearGui() {
+    schemaTypeComboBox.setSelectedItem("");
+  }
 
   @Override
   public final void setDescriptor(final PropertyDescriptor descriptor) {
-    setSource(descriptor);
+    super.setSource(descriptor);
   }
 
   @Override
@@ -57,29 +76,31 @@ public class SchemaTypePropertyEditor extends PropertyEditorSupport implements A
 
   @Override
   public final String getAsText() {
-    return super.getAsText();
+    final Object value = getValue();
+    return value == null ? "" : value.toString();
   }
 
   @Override
   public final void setAsText(final String value) throws IllegalArgumentException {
     super.setValue(value);
+    schemaTypeComboBox.setSelectedItem(value);
   }
 
   @Override
   public final void setValue(final Object value) {
     if (Objects.nonNull(value)) {
       super.setValue(value);
+      schemaTypeComboBox.setSelectedItem(value.toString());
     }
   }
 
   @Override
   public final Object getValue() {
-    return super.getValue();
+    return schemaTypeComboBox.getSelectedItem();
   }
 
   @Override
   public final boolean supportsCustomEditor() {
     return true;
   }
-
 }

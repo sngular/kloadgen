@@ -105,7 +105,7 @@ public class ValueSerializerPropertyEditor extends PropertyEditorSupport impleme
 
   @Override
   public final void setValue(final Object value) {
-    this.serializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, 0));
+    this.serializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, ""));
   }
 
   @Override

@@ -102,7 +102,7 @@ public class NameStrategyPropertyEditor extends PropertyEditorSupport implements
 
   @Override
   public final void setValue(final Object value) {
-    this.nameStrategyComboBox.setSelectedItem(Objects.requireNonNullElse(value, 0));
+    this.nameStrategyComboBox.setSelectedItem(Objects.requireNonNullElse(value, ""));
   }
 
   @Override

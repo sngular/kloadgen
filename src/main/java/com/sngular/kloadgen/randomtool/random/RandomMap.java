@@ -28,7 +28,7 @@ public class RandomMap {
   }
 
   private static String[] getMapEntryValue(final List<String> fieldValueList) {
-    return fieldValueList.get(RandomUtils.nextInt(0, fieldValueList.size())).trim().split(":");
+    return fieldValueList.get(RandomUtils.nextInt(0, fieldValueList.size())).trim().split(":", 2);
   }
 
   public final Object generateMap(
@@ -128,8 +128,11 @@ public class RandomMap {
     final int size = mapSize > 0 ? mapSize : RandomUtils.nextInt(1, 5);
     final Map<String, Object> map = new HashMap<>(size);
     if (!fieldValueList.isEmpty()) {
-      while (map.size() < Math.min(size, fieldValueList.size())) {
-        final String[] tempValue = getMapEntryValue(fieldValueList);
+      final int targetSize = Math.min(size, fieldValueList.size());
+      final int start = RandomUtils.nextInt(0, fieldValueList.size());
+      for (int i = 0; i < fieldValueList.size() && map.size() < targetSize; i++) {
+        final String entry = fieldValueList.get((start + i) % fieldValueList.size()).trim();
+        final String[] tempValue = entry.split(":", 2);
         if (tempValue.length > 1) {
           if (RandomArray.isArray(type)) {
             final String[] array = tempValue[1].substring(tempValue[1].indexOf("[")).replaceAll("[^a-zA-Z\\s*,\\s*^0-9]", "").split("\\s*,\\s*", -1);
@@ -173,10 +176,16 @@ public class RandomMap {
 
     if (map.size() != mapSize) {
       final int limit = Math.abs(map.size() - mapSize);
-      for (int i = 0; i < limit; i++) {
+      int attempts = 0;
+      for (int i = 0; i < limit && attempts < limit * 10; i++) {
+        final int sizeBefore = map.size();
         map.put(
             (String) randomObject.generateRandom(ValidTypeConstants.STRING, valueLength, Collections.emptyList(), constraints),
             generateMapValue(type, valueLength, constraints));
+        if (map.size() == sizeBefore) {
+          attempts++;
+          i--;
+        }
       }
     }
 

@@ -18,14 +18,13 @@ import com.sngular.kloadgen.randomtool.generator.StatelessGeneratorTool;
 
 public class JsonObjectCreatorFactory implements ObjectCreatorFactory {
 
-  private static final StatelessGeneratorTool STATELESS_GENERATOR_TOOL = new StatelessGeneratorTool();
+  private final StatelessGeneratorTool statelessGeneratorTool = new StatelessGeneratorTool();
 
-  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+  private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().registerModule(new JavaTimeModule());
 
   private final Map<String, ObjectNode> entity = new HashMap<>();
 
   public JsonObjectCreatorFactory() {
-    OBJECT_MAPPER.registerModule(new JavaTimeModule());
   }
 
   @Override
@@ -53,12 +52,12 @@ public class JsonObjectCreatorFactory implements ObjectCreatorFactory {
 
   private ObjectNode createFinalMap(final SchemaProcessorPOJO pojo) {
     return OBJECT_MAPPER.convertValue(
-        STATELESS_GENERATOR_TOOL.generateMap(SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()), pojo.getValueLength(), pojo.getFieldValuesList(),
+        statelessGeneratorTool.generateMap(SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()), pojo.getValueLength(), pojo.getFieldValuesList(),
                                              pojo.getFieldSize()), ObjectNode.class);
   }
 
   private String generateString(final Integer valueLength) {
-    return String.valueOf(STATELESS_GENERATOR_TOOL.generateRandomString(valueLength));
+    return String.valueOf(statelessGeneratorTool.generateRandomString(valueLength));
   }
 
   @Override
@@ -92,7 +91,7 @@ public class JsonObjectCreatorFactory implements ObjectCreatorFactory {
   public final Object createValueObject(final SchemaProcessorPOJO pojo) {
     final ObjectNode object = entity.get(pojo.getRootFieldName());
     object.putPOJO(pojo.getFieldNameSubEntity(), OBJECT_MAPPER.convertValue(
-        STATELESS_GENERATOR_TOOL.generateObject(pojo.getFieldNameSubEntity(), pojo.getValueType(), pojo.getValueLength(), pojo.getFieldValuesList()), JsonNode.class));
+        statelessGeneratorTool.generateObject(pojo.getFieldNameSubEntity(), pojo.getValueType(), pojo.getValueLength(), pojo.getFieldValuesList()), JsonNode.class));
     return object;
   }
 
@@ -129,7 +128,7 @@ public class JsonObjectCreatorFactory implements ObjectCreatorFactory {
 
   private ArrayNode createFinalArray(final SchemaProcessorPOJO pojo) {
     return OBJECT_MAPPER.convertValue(
-        STATELESS_GENERATOR_TOOL.generateArray(pojo.getFieldNameSubEntity(), SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()), pojo.getFieldSize(),
+        statelessGeneratorTool.generateArray(pojo.getFieldNameSubEntity(), SchemaProcessorUtils.getOneDimensionValueType(pojo.getValueType()), pojo.getFieldSize(),
                                                pojo.getValueLength(), pojo.getFieldValuesList()), ArrayNode.class);
   }
 

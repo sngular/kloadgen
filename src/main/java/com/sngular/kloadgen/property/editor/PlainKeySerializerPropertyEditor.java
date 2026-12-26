@@ -99,7 +99,7 @@ public class PlainKeySerializerPropertyEditor extends PropertyEditorSupport impl
 
   @Override
   public final void setValue(final Object value) {
-    this.serializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, 0));
+    this.serializerComboBox.setSelectedItem(Objects.requireNonNullElse(value, ""));
   }
 
   @Override

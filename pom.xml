@@ -333,6 +333,28 @@
       </roles>
       <timezone>Europe/Madrid</timezone>
     </developer>
+    <developer>
+      <id>JanDuinRod</id>
+      <name>Jan Duinkerken Rodríguez</name>
+      <email>jan.duinkerken@sngular.com</email>
+      <organization>Sngular</organization>
+      <organizationUrl>https://sngular.github.io</organizationUrl>
+      <roles>
+        <role>Fullstack Developer</role>
+      </roles>
+      <timezone>Europe/Madrid</timezone>
+    </developer>
+    <developer>
+      <id>davidgayoso</id>
+      <name>David Gayoso Salvado</name>
+      <email>david.gayoso@sngular.com</email>
+      <organization>Sngular</organization>
+      <organizationUrl>https://sngular.github.io</organizationUrl>
+      <roles>
+        <role>Fullstack Developer</role>
+      </roles>
+      <timezone>Europe/Madrid</timezone>
+    </developer>
   </developers>
 
   <scm>
@@ -353,34 +375,33 @@
   </distributionManagement>
 
   <properties>
-    <assertj-core.version>3.24.2</assertj-core.version>
+    <assertj-core.version>3.27.7</assertj-core.version>
     <assertj-json.version>1.2.0</assertj-json.version>
     <jsonassert.version>1.5.1</jsonassert.version>
-    <avro.version>1.11.3</avro.version>
-    <commons-beanutils.version>1.9.4</commons-beanutils.version>
+    <avro.version>1.11.4</avro.version>
+    <commons-beanutils.version>1.11.0</commons-beanutils.version>
     <commons-collections4.version>4.4</commons-collections4.version>
-    <commons-lang3.version>3.12.0</commons-lang3.version>
+    <commons-lang3.version>3.18.0</commons-lang3.version>
     <gson.version>2.8.6</gson.version>
     <guava.version>32.0.0-jre</guava.version>
     <jaxb-api.version>2.4.0-b180830.0359</jaxb-api.version>
-    <jdk.version>17</jdk.version>
+    <jdk.version>21</jdk.version>
     <jmeter.lib.scope>provided</jmeter.lib.scope>
-    <jmeter.version>5.6.2</jmeter.version>
+    <jmeter.version>5.6.3</jmeter.version>
     <json-path.version>2.9.0</json-path.version>
-    <junit-jupiter-api.version>5.8.2</junit-jupiter-api.version>
-    <kafka-schema-registry-client.version>7.1.1</kafka-schema-registry-client.version>
-    <apicurio-registry.version>2.4.3.Final</apicurio-registry.version>
+    <junit-jupiter-api.version>5.12.2</junit-jupiter-api.version>
+    <kafka-schema-registry-client.version>7.5.1</kafka-schema-registry-client.version>
+    <apicurio-registry.version>2.5.8.Final</apicurio-registry.version>
     <kafka.version>3.6.1</kafka.version>
-    <lombok.version>1.18.22</lombok.version>
+    <lombok.version>1.18.48</lombok.version>
     <minimal-json.version>0.9.5</minimal-json.version>
-    <mockito-core.version>4.2.0</mockito-core.version>
+    <mockito-core.version>5.20.0</mockito-core.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <rest-assured.version>4.5.0</rest-assured.version>
-    <slf4j-api.version>2.0.9</slf4j-api.version>
+    <slf4j-api.version>2.0.11</slf4j-api.version>
     <wiremock-junit5.version>1.3.1</wiremock-junit5.version>
-    <wiremock.version>3.0.0-beta-4</wiremock.version>
-    <jackson-annotations.version>2.15.2</jackson-annotations.version>
-    <jackson-dataformat-yaml.version>2.15.3</jackson-dataformat-yaml.version>
+    <wiremock.version>2.35.1</wiremock.version>
+    <jackson-core.version>2.18.11</jackson-core.version>
   </properties>
 
   <dependencies>
@@ -408,31 +429,26 @@
       <groupId>org.apache.avro</groupId>
       <artifactId>avro</artifactId>
       <version>${avro.version}</version>
-      <exclusions>
-        <exclusion>
-          <groupId>com.fasterxml.jackson.core</groupId>
-          <artifactId>jackson-core</artifactId>
-        </exclusion>
-        <exclusion>
-          <groupId>org.apache.commons</groupId>
-          <artifactId>commons-compress</artifactId>
-        </exclusion>
-      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-compress</artifactId>
-      <version>1.24.0</version>
+      <version>1.26.0</version>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-core</artifactId>
-      <version>${jackson-annotations.version}</version>
+      <version>${jackson-core.version}</version>
     </dependency>
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-annotations</artifactId>
-      <version>${jackson-annotations.version}</version>
+      <version>${jackson-core.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>com.fasterxml.jackson.dataformat</groupId>
+      <artifactId>jackson-dataformat-yaml</artifactId>
+      <version>${jackson-core.version}</version>
     </dependency>
     <dependency>
       <groupId>org.projectlombok</groupId>
@@ -441,35 +457,9 @@
       <scope>provided</scope>
     </dependency>
     <dependency>
-      <groupId>com.fasterxml.jackson.dataformat</groupId>
-      <artifactId>jackson-dataformat-yaml</artifactId>
-      <version>${jackson-dataformat-yaml.version}</version>
-    </dependency>
-    <dependency>
       <groupId>org.apache.commons</groupId>
       <artifactId>commons-lang3</artifactId>
       <version>${commons-lang3.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>io.confluent</groupId>
-      <artifactId>kafka-schema-registry-client</artifactId>
-      <version>${kafka-schema-registry-client.version}</version>
-      <exclusions>
-        <exclusion>
-          <groupId>com.google.guava</groupId>
-          <artifactId>guava</artifactId>
-        </exclusion>
-      </exclusions>
-    </dependency>
-    <dependency>
-      <groupId>com.google.guava</groupId>
-      <artifactId>guava</artifactId>
-      <version>32.0.1-jre</version>
-    </dependency>
-    <dependency>
-      <groupId>io.confluent</groupId>
-      <artifactId>kafka-avro-serializer</artifactId>
-      <version>${kafka-schema-registry-client.version}</version>
     </dependency>
     <dependency>
       <groupId>io.confluent</groupId>
@@ -485,32 +475,12 @@
           <groupId>com.github.everit-org.json-schema</groupId>
           <artifactId>org.everit.json.schema</artifactId>
         </exclusion>
-        <exclusion>
-          <artifactId>org.jetbrains.kotlin</artifactId>
-          <groupId>kotlin-stdlib</groupId>
-        </exclusion>
       </exclusions>
-    </dependency>
-    <dependency>
-      <groupId>org.jetbrains.kotlin</groupId>
-      <artifactId>kotlin-stdlib</artifactId>
-      <version>1.9.0</version>
     </dependency>
     <dependency>
       <groupId>io.confluent</groupId>
       <artifactId>kafka-protobuf-serializer</artifactId>
       <version>${kafka-schema-registry-client.version}</version>
-      <exclusions>
-        <exclusion>
-          <groupId>com.google.code.gson</groupId>
-          <artifactId>gson</artifactId>
-        </exclusion>
-      </exclusions>
-    </dependency>
-    <dependency>
-      <groupId>com.google.code.gson</groupId>
-      <artifactId>gson</artifactId>
-      <version>2.10.1</version>
     </dependency>
     <dependency>
       <groupId>io.apicurio</groupId>
@@ -522,6 +492,16 @@
           <artifactId>slf4j-jboss-logmanager</artifactId>
         </exclusion>
       </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib-common</artifactId>
+      <version>1.8.20</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>1.8.20</version>
     </dependency>
     <dependency>
       <groupId>io.apicurio</groupId>
@@ -539,26 +519,6 @@
       <version>${apicurio-registry.version}</version>
     </dependency>
     <dependency>
-      <groupId>org.json</groupId>
-      <artifactId>json</artifactId>
-      <version>20231013</version>
-    </dependency>
-    <dependency>
-      <groupId>com.charleskorn.kaml</groupId>
-      <artifactId>kaml</artifactId>
-      <version>0.53.0</version>
-    </dependency>
-    <dependency>
-      <groupId>com.squareup.okio</groupId>
-      <artifactId>okio</artifactId>
-      <version>3.4.0</version>
-    </dependency>
-    <dependency>
-      <groupId>com.squareup.okhttp3</groupId>
-      <artifactId>okhttp</artifactId>
-      <version>5.0.0-alpha.11</version>
-    </dependency>
-    <dependency>
       <groupId>io.apicurio</groupId>
       <artifactId>apicurio-registry-utils-serde</artifactId>
       <version>1.3.2.Final</version>
@@ -566,14 +526,19 @@
     <dependency>
       <groupId>org.apache.avro</groupId>
       <artifactId>avro-protobuf</artifactId>
-      <version>1.11.3</version>
+      <version>${avro.version}</version>
     </dependency>
     <dependency>
       <groupId>com.github.os72</groupId>
       <artifactId>protobuf-dynamic</artifactId>
       <version>1.0.1</version>
     </dependency>
-
+    <dependency>
+      <groupId>com.squareup.wire</groupId>
+      <artifactId>wire-java-generator</artifactId>
+      <version>4.9.0</version>
+      <scope>runtime</scope>
+    </dependency>
     <dependency>
       <groupId>com.google.api.grpc</groupId>
       <artifactId>proto-google-common-protos</artifactId>
@@ -582,7 +547,7 @@
     <dependency>
       <groupId>com.google.protobuf</groupId>
       <artifactId>protobuf-java</artifactId>
-      <version>3.25.1</version>
+      <version>3.25.5</version>
     </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>
@@ -603,7 +568,7 @@
     <dependency>
       <groupId>com.github.curious-odd-man</groupId>
       <artifactId>rgxgen</artifactId>
-      <version>1.3</version>
+      <version>1.4</version>
     </dependency>
     <dependency>
       <groupId>org.reflections</groupId>
@@ -614,32 +579,13 @@
       <groupId>com.github.everit-org.json-schema</groupId>
       <artifactId>org.everit.json.schema</artifactId>
       <version>1.14.2</version>
-      <exclusions>
-        <exclusion>
-          <groupId>commons-collections</groupId>
-          <artifactId>commons-collections</artifactId>
-        </exclusion>
-      </exclusions>
     </dependency>
     <!-- Options -->
     <dependency>
       <groupId>com.github.charithe</groupId>
       <artifactId>kafka-junit</artifactId>
-      <version>4.2.0</version>
+      <version>4.2.1</version>
       <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.apache.kafka</groupId>
-      <artifactId>kafka_2.13</artifactId>
-      <version>${kafka.version}</version>
-      <classifier>test</classifier>
-      <scope>test</scope>
-      <exclusions>
-        <exclusion>
-          <groupId>org.slf4j</groupId>
-          <artifactId>slf4j-log4j12</artifactId>
-        </exclusion>
-      </exclusions>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
@@ -672,6 +618,12 @@
       <scope>compile</scope>
     </dependency>
     <dependency>
+      <groupId>net.bytebuddy</groupId>
+      <artifactId>byte-buddy</artifactId>
+      <version>1.17.7</version>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>org.mockito</groupId>
       <artifactId>mockito-core</artifactId>
       <version>${mockito-core.version}</version>
@@ -684,12 +636,6 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>org.mockito</groupId>
-      <artifactId>mockito-inline</artifactId>
-      <version>${mockito-core.version}</version>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
       <groupId>commons-beanutils</groupId>
       <artifactId>commons-beanutils</artifactId>
       <version>${commons-beanutils.version}</version>
@@ -697,7 +643,7 @@
     </dependency>
     <dependency>
       <groupId>com.github.tomakehurst</groupId>
-      <artifactId>wiremock</artifactId>
+      <artifactId>wiremock-jre8</artifactId>
       <version>${wiremock.version}</version>
       <scope>test</scope>
     </dependency>
@@ -734,16 +680,16 @@
 
   <repositories>
     <repository>
-      <id>jitpack.io</id>
-      <url>https://jitpack.io</url>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
     </repository>
     <repository>
       <id>confluent</id>
       <url>https://packages.confluent.io/maven/</url>
     </repository>
     <repository>
-      <id>central</id>
-      <url>	https://repo1.maven.org/maven2/</url>
+      <id>jitpack.io</id>
+      <url>https://jitpack.io</url>
     </repository>
   </repositories>
 
@@ -762,7 +708,7 @@
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-checkstyle-plugin</artifactId>
-          <version>3.3.0</version>
+          <version>3.2.0</version>
           <dependencies>
             <dependency>
               <groupId>com.puppycrawl.tools</groupId>
@@ -810,13 +756,18 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.9.0</version>
+        <version>3.14.1</version>
         <configuration>
-          <optimize>true</optimize>
+          <release>${jdk.version}</release>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+              <version>${lombok.version}</version>
+            </path>
+          </annotationProcessorPaths>
           <showDeprecation>true</showDeprecation>
           <showWarnings>true</showWarnings>
-          <source>${jdk.version}</source>
-          <target>${jdk.version}</target>
         </configuration>
       </plugin>
       <plugin>
@@ -849,7 +800,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>
-        <version>3.1.2</version>
+        <version>3.2.2</version>
       </plugin>
     </plugins>
   </build>

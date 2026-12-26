@@ -191,31 +191,27 @@ public class AvroGeneratorTool {
   public final Object generateArray(
       final String fieldName, final String fieldType, final Integer valueLength, final List<String> fieldValuesList, final Integer arraySize,
       final Map<ConstraintTypeEnum, String> constraints) {
-    final List<String> parameterList = new ArrayList<>(fieldValuesList);
-    parameterList.replaceAll(
-        fieldValue -> fieldValue.matches("\\$\\{\\w*}") ? JMeterContextService.getContext().getVariables().get(fieldValue.substring(2, fieldValue.length() - 1)) : fieldValue);
+    final List<String> parameterList = ValueUtils.replaceValuesContext(fieldValuesList);
 
-    final List value = new ArrayList<>(valueLength);
-    if ("seq".equals(fieldType)) {
-      if (!fieldValuesList.isEmpty() && (fieldValuesList.size() > 1 || RandomSequence.isTypeNotSupported(fieldType))) {
+    final List<Object> value = new ArrayList<>();
+    if ("seq".equalsIgnoreCase(fieldType)) {
+      final int elements = arraySize == null || arraySize <= 0 ? 1 : arraySize;
+      for (int i = 0; i < elements; i++) {
         value.add(RandomSequence.generateSeq(fieldName, fieldType, parameterList, context));
-      } else if ("it".equals(fieldType)) {
-        if (!fieldValuesList.isEmpty() && (fieldValuesList.size() > 1 || RandomIterator.isTypeNotSupported(fieldType))) {
-          value.add(RandomIterator.generateIteratorForFieldValueList(fieldName, fieldType, parameterList, context));
-        } else {
-          for (int i = arraySize; i > 0; i--) {
-            value.add(RandomIterator.generateIt(fieldName, fieldType, parameterList, context));
-          }
-        }
-      } else {
-        for (int i = valueLength; i > 0; i--) {
-          value.add(RandomSequence.generateSeq(fieldName, fieldType, parameterList, context));
-        }
+      }
+    } else if ("it".equalsIgnoreCase(fieldType)) {
+      final int elements = arraySize == null || arraySize <= 0 ? 1 : arraySize;
+      for (int i = 0; i < elements; i++) {
+        value.add(RandomIterator.generateIteratorForFieldValueList(fieldName, fieldType, parameterList, context));
       }
     } else {
-      value.addAll((ArrayList) RANDOM_ARRAY.generateArray(fieldType, valueLength, parameterList, arraySize, constraints));
+      final Object generated = RANDOM_ARRAY.generateArray(fieldType, valueLength, parameterList, arraySize, constraints);
+      if (generated instanceof List<?> list) {
+        value.addAll(list);
+      } else {
+        value.add(generated);
+      }
     }
-
     return value;
   }
 
