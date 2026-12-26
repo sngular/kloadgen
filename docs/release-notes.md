@@ -2,7 +2,7 @@
 
 We're constantly improving KLoadGen. For release highlights and feature explanations, check the sections below. For a complete list of changes, fixes, and deprecations, see the [GitHub Releases](https://github.com/sngular/kloadgen/releases) page.
 
-## KLoadGen 5.7.1
+## KLoadGen 5.7.2
 RELEASE DATE: 2026-12-26
 
 This release requires Java 21+ (tested on Java 21 and Java 25) and JMeter 5.6.3+.
