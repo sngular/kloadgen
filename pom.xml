@@ -7,7 +7,7 @@
 
   <artifactId>kloadgen</artifactId>
 
-  <version>5.7.0</version>
+  <version>5.7.1</version>
 
   <name>KLoadGen</name>
   <description>Load Generation Jmeter plugin for Kafka Cluster. Supporting AVRO, JSON Schema and Protobuf schema types. Generate Artificial
@@ -393,7 +393,7 @@
     <kafka-schema-registry-client.version>7.5.1</kafka-schema-registry-client.version>
     <apicurio-registry.version>2.5.8.Final</apicurio-registry.version>
     <kafka.version>3.6.1</kafka.version>
-    <lombok.version>1.18.42</lombok.version>
+    <lombok.version>1.18.48</lombok.version>
     <minimal-json.version>0.9.5</minimal-json.version>
     <mockito-core.version>5.20.0</mockito-core.version>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -675,6 +675,10 @@
 
   <repositories>
     <repository>
+      <id>central</id>
+      <url>https://repo.maven.apache.org/maven2</url>
+    </repository>
+    <repository>
       <id>confluent</id>
       <url>https://packages.confluent.io/maven/</url>
     </repository>
@@ -750,6 +754,13 @@
         <version>3.14.1</version>
         <configuration>
           <release>${jdk.version}</release>
+          <annotationProcessorPaths>
+            <path>
+              <groupId>org.projectlombok</groupId>
+              <artifactId>lombok</artifactId>
+              <version>${lombok.version}</version>
+            </path>
+          </annotationProcessorPaths>
           <showDeprecation>true</showDeprecation>
           <showWarnings>true</showWarnings>
         </configuration>
