@@ -1,3 +1,6 @@
+<!-- markdownlint-disable MD043 -->
+# Asyncapi Support
+
 Here you can find the way to use your asyncapi.yml definition (v. 2.X.X) to
 produce a performance load test.
 
