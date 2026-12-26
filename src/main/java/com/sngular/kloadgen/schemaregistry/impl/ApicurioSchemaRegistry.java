@@ -17,11 +17,13 @@ import com.google.protobuf.Message;
 import com.sngular.kloadgen.common.SchemaRegistryEnum;
 import com.sngular.kloadgen.common.SchemaTypeEnum;
 import com.sngular.kloadgen.exception.KLoadGenException;
+import com.sngular.kloadgen.parsedschema.AbstractParsedSchema;
+import com.sngular.kloadgen.parsedschema.AvroParsedSchema;
+import com.sngular.kloadgen.parsedschema.JsonParsedSchema;
+import com.sngular.kloadgen.parsedschema.ProtobufParsedSchema;
 import com.sngular.kloadgen.schemaregistry.SchemaRegistryAdapter;
 import com.sngular.kloadgen.schemaregistry.SchemaRegistryFactory;
-import com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioAbstractParsedSchemaMetadata;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioSchemaMetadata;
-import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseParsedSchema;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseSchemaMetadata;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.SchemaMetadataAdapter;
 import io.apicurio.registry.resolver.SchemaParser;
@@ -32,7 +34,6 @@ import io.apicurio.registry.rest.v2.beans.ArtifactReference;
 import io.apicurio.registry.rest.v2.beans.ArtifactSearchResults;
 import io.apicurio.registry.rest.v2.beans.SearchedArtifact;
 import io.apicurio.registry.serde.SerdeConfig;
-import io.apicurio.registry.serde.avro.AvroSchemaParser;
 import io.apicurio.registry.serde.jsonschema.JsonSchema;
 import io.apicurio.registry.serde.jsonschema.JsonSchemaParser;
 import io.apicurio.registry.serde.protobuf.ProtobufSchemaParser;
@@ -103,18 +104,16 @@ public final class ApicurioSchemaRegistry implements SchemaRegistryAdapter {
   }
 
   @Override
-  public BaseParsedSchema<ApicurioAbstractParsedSchemaMetadata> getSchemaBySubject(final String artifactId) {
+  public AbstractParsedSchema<?> getSchemaBySubject(final String artifactId) {
     ensureClient();
-    final ApicurioAbstractParsedSchemaMetadata metadata = new ApicurioAbstractParsedSchemaMetadata();
     try {
       final SearchedArtifact searchedArtifact = getLastestSearchedArtifact(artifactId);
       final ArtifactMetaData artifactMetaData = this.schemaRegistryClient.getArtifactMetaData(searchedArtifact.getGroupId(), searchedArtifact.getId());
       final byte[] content = readContent(this.schemaRegistryClient.getContentByGlobalId(artifactMetaData.getGlobalId()));
       final List<ResolvedReference> references = resolveReferences(artifactMetaData.getGlobalId(), new HashSet<>());
       final String artifactType = normalizeType(searchedArtifact.getType() != null ? searchedArtifact.getType() : artifactMetaData.getType().toString());
-      setSchemaBySchemaType(metadata, content, artifactType, references);
-      metadata.setType(artifactType);
-      return new BaseParsedSchema<>(metadata);
+      final String schemaName = searchedArtifact.getName() != null ? searchedArtifact.getName() : artifactId;
+      return parseSchema(schemaName, content, artifactType, references);
     } catch (final IOException | RestClientException e) {
       throw new KLoadGenException(e.getMessage(), e);
     }
@@ -162,52 +161,41 @@ public final class ApicurioSchemaRegistry implements SchemaRegistryAdapter {
     return result;
   }
 
-  private void setSchemaBySchemaType(
-      final ApicurioAbstractParsedSchemaMetadata metadata, final byte[] content, final String artifactType,
-      final List<ResolvedReference> references) {
-    switch (SchemaTypeEnum.valueOf(artifactType)) {
+  private AbstractParsedSchema<?> parseSchema(
+      final String schemaName, final byte[] content, final String artifactType, final List<ResolvedReference> references) {
+    return switch (SchemaTypeEnum.valueOf(normalizeType(artifactType))) {
       case AVRO -> {
         final Schema.Parser parser = new Schema.Parser();
         for (final ResolvedReference reference : references) {
           parser.parse(new String(reference.content(), StandardCharsets.UTF_8));
         }
-        final Schema avroSchema = parser.parse(new String(content, StandardCharsets.UTF_8));
-        metadata.setSchema(avroSchema);
-        metadata.setRawSchema(new String(content, StandardCharsets.UTF_8));
+        yield new AvroParsedSchema(schemaName, parser.parse(new String(content, StandardCharsets.UTF_8)));
       }
       case PROTOBUF -> {
         final SchemaParser<ProtobufSchema, Message> parser = new ProtobufSchemaParser<>();
-        metadata.setSchema(parser.parseSchema(content, new HashMap<>()));
-        metadata.setRawSchema(new String(content, StandardCharsets.UTF_8));
+        yield new ProtobufParsedSchema(schemaName, parser.parseSchema(content, new HashMap<>()).getProtoFileElement());
       }
       case JSON -> {
         final SchemaParser<JsonSchema, Object> parser = new JsonSchemaParser<>();
-        metadata.setSchema(parser.parseSchema(content, new HashMap<>()));
-        metadata.setRawSchema(new String(content, StandardCharsets.UTF_8));
+        yield new JsonParsedSchema(schemaName, parser.parseSchema(content, new HashMap<>()).toString());
       }
-      default -> throw new KLoadGenException(String.format("Schema type not supported %s", artifactType));
-    }
+    };
   }
 
   @Override
-  public BaseParsedSchema<ApicurioAbstractParsedSchemaMetadata> getSchemaBySubjectAndId(
+  public AbstractParsedSchema<?> getSchemaBySubjectAndId(
       final String subjectName, final BaseSchemaMetadata<? extends SchemaMetadataAdapter> metadata) {
     ensureClient();
-    final ApicurioAbstractParsedSchemaMetadata schema = new ApicurioAbstractParsedSchemaMetadata();
     final SchemaMetadataAdapter schemaMetadataAdapter = metadata.getSchemaMetadataAdapter();
     try {
       final long globalId = resolveGlobalId(schemaMetadataAdapter);
       final byte[] content = readContent(this.schemaRegistryClient.getContentByGlobalId(globalId));
       final List<ResolvedReference> references = resolveReferences(globalId, new HashSet<>());
       final String artifactType = normalizeType(schemaMetadataAdapter.getType() == null ? "AVRO" : schemaMetadataAdapter.getType().toString());
-      setSchemaBySchemaType(schema, content, artifactType, references);
-      schema.setType(artifactType);
-    } catch (final IOException e) {
-      throw new KLoadGenException(e.getMessage(), e);
-    } catch (final RestClientException e) {
+      return parseSchema(subjectName, content, artifactType, references);
+    } catch (final IOException | RestClientException e) {
       throw new KLoadGenException(e.getMessage(), e);
     }
-    return new BaseParsedSchema<>(schema);
   }
 
   private long resolveGlobalId(final SchemaMetadataAdapter metadata) {

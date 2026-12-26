@@ -173,12 +173,30 @@ public class SchemaProcessor {
     final ArrayDeque<FieldValueMapping> result = initialFieldExpMappingsQueue.stream()
                                                                              .filter(fieldValueMapping -> shouldProcessField(fieldValueMapping, initialFieldExpMappingsQueue))
                                                                              .collect(Collectors.toCollection(ArrayDeque::new));
+    if (result.isEmpty()) {
+      final ArrayDeque<FieldValueMapping> optionalWithValues = initialFieldExpMappingsQueue.stream()
+                                                                                         .filter(this::shouldProcessOptionalFieldWithValues)
+                                                                                         .collect(Collectors.toCollection(ArrayDeque::new));
+      result.addAll(optionalWithValues);
+    }
     if (result.isEmpty() && !workingMappings.isEmpty()) {
       final FieldValueMapping fallback = workingMappings.get(workingMappings.size() - 1);
       makeFieldValueMappingRequiredAndNotNullable(fallback);
       result.add(fallback);
     }
     return result;
+  }
+
+  private boolean shouldProcessOptionalFieldWithValues(final FieldValueMapping fieldValueMapping) {
+    final List<String> values = fieldValueMapping.getFieldValuesList();
+    if (values == null || values.isEmpty()) {
+      return false;
+    }
+    final boolean hasValue = values.stream().anyMatch(value -> value != null && !"null".equalsIgnoreCase(value));
+    if (hasValue) {
+      values.removeIf(value -> value == null || "null".equalsIgnoreCase(value));
+    }
+    return hasValue;
   }
 
   private FieldValueMapping copyFieldValueMapping(final FieldValueMapping source) {

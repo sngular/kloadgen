@@ -11,9 +11,8 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioAbstractParsedSchemaMetadata;
+import com.sngular.kloadgen.parsedschema.AbstractParsedSchema;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioSchemaMetadata;
-import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseParsedSchema;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseSchemaMetadata;
 import io.apicurio.registry.rest.client.RegistryClient;
 import io.apicurio.registry.rest.v2.beans.ArtifactMetaData;
@@ -81,10 +80,9 @@ class ApicurioSchemaReferenceTest {
     Mockito.when(client.getArtifactReferencesByGlobalId(1L)).thenReturn(List.of());
 
     final ApicurioSchemaRegistry registry = registryWithMockClient(client);
-    final BaseParsedSchema<ApicurioAbstractParsedSchemaMetadata> parsed = registry.getSchemaBySubject("Address");
-    final ApicurioAbstractParsedSchemaMetadata metadata = parsed.getParsedSchemaAdapter();
-    Assertions.assertThat(metadata.getType()).isEqualTo("AVRO");
-    final Schema schema = (Schema) metadata.getSchema();
+    final AbstractParsedSchema<?> parsed = registry.getSchemaBySubject("Address");
+    Assertions.assertThat(parsed.schemaType()).isEqualTo("AVRO");
+    final Schema schema = (Schema) parsed.getRawSchema();
     Assertions.assertThat(schema.getField("student").schema().getFullName()).isEqualTo("com.example.Student");
     Assertions.assertThat(schema.getField("student").schema().getFields()).hasSize(2);
   }
@@ -100,8 +98,8 @@ class ApicurioSchemaReferenceTest {
 
     final ApicurioSchemaRegistry registry = registryWithMockClient(client);
     final BaseSchemaMetadata<ApicurioSchemaMetadata> metadata = new BaseSchemaMetadata<>(new ApicurioSchemaMetadata(meta("Address", 2L, "AVRO")));
-    final BaseParsedSchema<ApicurioAbstractParsedSchemaMetadata> parsed = registry.getSchemaBySubjectAndId("Address", metadata);
-    final Schema schema = (Schema) parsed.getParsedSchemaAdapter().getSchema();
+    final AbstractParsedSchema<?> parsed = registry.getSchemaBySubjectAndId("Address", metadata);
+    final Schema schema = (Schema) parsed.getRawSchema();
     Assertions.assertThat(schema.getField("student").schema().getFullName()).isEqualTo("com.example.Student");
   }
 }

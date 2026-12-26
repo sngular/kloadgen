@@ -28,7 +28,7 @@ import com.google.protobuf.Descriptors;
 import com.google.protobuf.Descriptors.DescriptorValidationException;
 import com.sngular.kloadgen.exception.KLoadGenException;
 import com.sngular.kloadgen.model.FieldValueMapping;
-import com.sngular.kloadgen.schemaregistry.adapter.impl.AbstractParsedSchemaAdapter;
+import com.sngular.kloadgen.parsedschema.AbstractParsedSchema;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseSchemaMetadata;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.SchemaMetadataAdapter;
 import com.sngular.kloadgen.util.JMeterHelper;
@@ -225,17 +225,16 @@ public class SchemaProcessorUtils {
       org.slf4j.LoggerFactory.getLogger(SchemaProcessorUtils.class).debug("Could not load proto import from classpath: {}", importedClass, ex);
     }
     try {
-      final AbstractParsedSchemaAdapter adapter = JMeterHelper.getParsedSchema(
-          getSubjectName(importedClass, metadata), JMeterContextService.getContext().getProperties()).getParsedSchemaAdapter();
-      final Object rawSchema = adapter == null ? null : adapter.getRawSchema();
+      final AbstractParsedSchema<?> parsedSchema = JMeterHelper.getParsedSchema(
+          getSubjectName(importedClass, metadata), JMeterContextService.getContext().getProperties());
+      final Object rawSchema = parsedSchema == null ? null : parsedSchema.getRawSchema();
       if (rawSchema instanceof ProtoFileElement element) {
         return element;
       }
       if (rawSchema instanceof String schemaText && StringUtils.isNotBlank(schemaText)) {
         return new ProtobufSchema(schemaText).rawSchema();
       }
-      if (adapter instanceof com.sngular.kloadgen.schemaregistry.adapter.impl.ApicurioAbstractParsedSchemaMetadata apicurioMetadata
-          && apicurioMetadata.getSchema() instanceof io.apicurio.registry.utils.protobuf.schema.ProtobufSchema apicurioSchema) {
+      if (rawSchema instanceof io.apicurio.registry.utils.protobuf.schema.ProtobufSchema apicurioSchema) {
         return apicurioSchema.getProtoFileElement();
       }
     } catch (final RuntimeException ex) {
@@ -256,9 +255,10 @@ public class SchemaProcessorUtils {
           schemaBuilder.addSchema(importedSchema);
         }
       } else {
-        final AbstractParsedSchemaAdapter protoFileElement = JMeterHelper.getParsedSchema(getSubjectName(importedClass, metadata),
-                                                                                          JMeterContextService.getContext().getProperties()).getParsedSchemaAdapter();
-        final var importedProtobufSchema = new ProtobufSchema(protoFileElement.getRawSchema(), metadata.getSchemaMetadataAdapter().getReferences(), new HashMap<>());
+        final var protoFileElement = JMeterHelper.getParsedSchema(getSubjectName(importedClass, metadata),
+                                                                                          JMeterContextService.getContext().getProperties());
+        final var importedProtobufSchema = new ProtobufSchema(
+            (ProtoFileElement) protoFileElement.getSchema(), metadata.getSchemaMetadataAdapter().getReferences(), new HashMap<>());
         if (!ProtobufHelper.NOT_ACCEPTED_IMPORTS.contains(importedClass)) {
           schemaBuilder.addDependency(importedProtobufSchema.toDescriptor().getFullName());
           schemaBuilder.addSchema(convertDynamicSchema(importedProtobufSchema, metadata));

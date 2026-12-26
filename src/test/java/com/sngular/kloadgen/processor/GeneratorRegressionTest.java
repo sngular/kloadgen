@@ -14,7 +14,6 @@ import com.google.protobuf.Descriptors;
 import com.google.protobuf.DynamicMessage;
 import com.sngular.kloadgen.common.SchemaTypeEnum;
 import com.sngular.kloadgen.model.FieldValueMapping;
-import com.sngular.kloadgen.parsedschema.ParsedSchema;
 import com.sngular.kloadgen.processor.util.SchemaProcessorUtils;
 import com.sngular.kloadgen.randomtool.generator.StatelessGeneratorTool;
 import com.sngular.kloadgen.schemaregistry.adapter.impl.BaseSchemaMetadata;
@@ -77,9 +76,8 @@ class GeneratorRegressionTest {
                          .isAncestorRequired(true).build(),
         FieldValueMapping.builder().fieldName("tags[3]").fieldType("it").valueLength(0).fieldValueList("[\"X\",\"Y\",\"Z\"]").required(true)
                          .isAncestorRequired(true).build());
-    final ParsedSchema parsedSchema = new ParsedSchema(protobufSchema.rawSchema(), SchemaTypeEnum.PROTOBUF.name());
     final SchemaProcessor processor = new SchemaProcessor();
-    processor.processSchema(SchemaTypeEnum.PROTOBUF, parsedSchema.rawSchema(), METADATA, mappings);
+    processor.processSchema(SchemaTypeEnum.PROTOBUF, protobufSchema.rawSchema(), METADATA, mappings);
 
     final DynamicMessage first = (DynamicMessage) ((EnrichedRecord) processor.next()).getGenericRecord();
     final DynamicMessage second = (DynamicMessage) ((EnrichedRecord) processor.next()).getGenericRecord();
