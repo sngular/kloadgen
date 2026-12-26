@@ -375,7 +375,7 @@
   </distributionManagement>
 
   <properties>
-    <assertj-core.version>3.24.2</assertj-core.version>
+    <assertj-core.version>3.27.7</assertj-core.version>
     <assertj-json.version>1.2.0</assertj-json.version>
     <jsonassert.version>1.5.1</jsonassert.version>
     <avro.version>1.11.3</avro.version>
