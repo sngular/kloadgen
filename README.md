@@ -1,5 +1,5 @@
 [![Codacy Badge](https://api.codacy.com/project/badge/Grade/85c9817742944668b5cc75e3fa1cdb23)](https://app.codacy.com/gh/sngular/kloadgen?utm_source=github.com&utm_medium=referral&utm_content=sngular/kloadgen&utm_campaign=Badge_Grade_Dashboard)
-[![Maven Central](https://maven-badges.herokuapp.com/maven-central/com.sngular/kloadgen/badge.svg)](https://maven-badges.herokuapp.com/maven-central/com.sngular/kloadgen)
+[![Maven Central](https://img.shields.io/maven-central/v/com.sngular/kloadgen)](https://central.sonatype.com/artifact/com.sngular/kloadgen)
 
 <p align="center">
 <a href="#-summary">Summary</a> · 

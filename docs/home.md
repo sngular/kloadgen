@@ -1,7 +1,7 @@
 # About KLoadGen
 
 [![Codacy Badge](https://api.codacy.com/project/badge/Grade/85c9817742944668b5cc75e3fa1cdb23)](https://app.codacy.com/gh/corunet/kloadgen?utm_source=github.com&utm_medium=referral&utm_content=corunet/kloadgen&utm_campaign=Badge_Grade_Dashboard)
-[![Maven Central](https://maven-badges.herokuapp.com/maven-central/net.coru/kloadgen/badge.svg)](https://maven-badges.herokuapp.com/maven-central/net.coru/kloadgen)
+[![Maven Central](https://img.shields.io/maven-central/v/net.coru/kloadgen)](https://central.sonatype.com/artifact/net.coru/kloadgen)
 
 KLoadGen is a plugin for JMeter which acts as a load generator designed to send Kafka messages and that supports AVRO, JSON Schema and PROTOBUF structures.
 
